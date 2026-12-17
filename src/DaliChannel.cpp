@@ -271,9 +271,24 @@ void DaliChannel::loopQueryLevel()
                 return;
             } else {
                 uint8_t data = response.frame.data & 0xFF;
+                if(data == DaliMask)
+                {
+                    // MASK: level unknown (e.g. lamp failure or ballast still starting up)
+                    logDebugP("Ignoring actual level MASK");
+                    return;
+                }
                 logDebugP("Got new actual level %i%%-%i", DaliHelper::arcToPercent(data), data);
-                setDimmState(data, false, true);
 
+                if(currentDimmType == DimmType::Brigthness && _dimmDirection != DimmDirection::None)
+                {
+                    // While dimming only correct the internal value. Reporting is done by
+                    // loopDimming() (dimm state interval / stop), otherwise every dimm step
+                    // would send telegrams for this channel and all group members.
+                    *currentDimmValue = data;
+                    return;
+                }
+
+                applyLevel(data);
                 if(currentDimmType == DimmType::Brigthness)
                     *currentDimmValue = data;
             }
@@ -954,10 +969,10 @@ void DaliChannel::setSwitchState(bool value, bool isSwitchCommand)
 
     // logDebugP("AutoConfSwitch %i %i %i", value, ParamDGW_hcl_auto_off, _hclIsAutoMode);
 
-    // bool currentState = knx.getGroupObject(calcKoNumber(_isGroup ? DGWG_Koswitch_state : DGW_Koswitch_state)).value(DPT_Switch);
-    // if (value == currentState)
-    //     return;
-    knx.getGroupObject(calcKoNumber(_isGroup ? DGWG_Koswitch_state : DGW_Koswitch_state)).value(value, DPT_Switch);
+    // only send the switch state on change
+    GroupObject& ko = knx.getGroupObject(calcKoNumber(_isGroup ? DGWG_Koswitch_state : DGW_Koswitch_state));
+    if (ko.valueNoSendCompare(value, DPT_Switch))
+        ko.objectWritten();
 }
 
 void DaliChannel::setDimmState(uint8_t value, bool isDimmCommand, bool isLastCommand)
@@ -984,6 +999,28 @@ void DaliChannel::setDimmState(uint8_t value, bool isDimmCommand, bool isLastCom
         logDebugP("SetDimmState %.1f/%i", perc, value);
         ko.objectWritten();
     }
+
+    // A group command also changes the level of all its members
+    if (_isGroup && _members != nullptr)
+    {
+        for (int i = 0; i < ChannelCount; i++)
+            _members[i].setGroupState(_channelIndex, value);
+    }
+}
+
+void DaliChannel::syncCurrentState(bool on)
+{
+    // A staircase channel only starts its timer on its own switch command.
+    // Setting it on from outside would let loopStaircase() switch it off immediately.
+    if (!_isStaircase || !on)
+        currentState = on;
+}
+
+void DaliChannel::applyLevel(uint8_t arc)
+{
+    syncCurrentState(arc > 0);
+    // updates switch and dimm state; both KOs are only sent on change
+    setDimmState(arc, true, true);
 }
 
 void DaliChannel::updateCurrentDimmValue()
@@ -1057,16 +1094,29 @@ void DaliChannel::setDimmRef(uint8_t ref)
     }
 }
 
+void DaliChannel::setMembers(DaliChannel* channels)
+{
+    if (_isGroup)
+        _members = channels;
+}
+
 void DaliChannel::setGroupState(uint16_t group, bool state)
 {
-    if (group == AllGroups || _groups & 1 << group)
+    if (!_isConfigured)
+        return;
+    if (group == AllGroups || _groups & (1 << group))
+    {
+        syncCurrentState(state);
         setSwitchState(state, false);
+    }
 }
 
 void DaliChannel::setGroupState(uint16_t group, uint8_t value)
 {
+    if (!_isConfigured)
+        return;
     if (group == AllGroups || _groups & (1 << group))
-        setDimmState(value, true, true);
+        applyLevel(value);
 }
 
 void DaliChannel::setMinArc(uint8_t min)

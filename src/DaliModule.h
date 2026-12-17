@@ -21,8 +21,6 @@
 
 #define LED_FUNC_ID_DALI_BUSSTATE 500
 
-typedef void (*EventHandlerChangedGroupFuncPtr)(uint8_t index, uint8_t value);
-
 class DaliModule : public OpenKNX::Module
 {
 	public:
@@ -53,7 +51,6 @@ class DaliModule : public OpenKNX::Module
 	private:
 		void loopBusState();
 		void loopInitData();
-		void loopGroupState();
 #ifdef INFO2_LED_PIN
 		void loopError();
 #endif
@@ -70,8 +67,6 @@ class DaliModule : public OpenKNX::Module
 		uint8_t _lastBusState = 2;
 
 
-		uint8_t _lastChangedGroup = 255;
-		uint8_t _lastChangedValue = 0;
 		uint8_t _lastTimeMinute = 255;
 
 		bool _gotInitData = false;

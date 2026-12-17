@@ -40,6 +40,7 @@ void DaliModule::setup(bool conf)
     {
         groups[i].init(i, true);
         groups[i].setup();
+        groups[i].setMembers(channels);
     }
 
     for (int i = 0; i < HclCurveCount; i++)
@@ -226,26 +227,6 @@ void DaliModule::loopInitData()
         _gotInitData = true;
         _daliStateLast = 1;
         logInfoP("Finished init");
-    }
-}
-
-void DaliModule::loopGroupState()
-{
-    if (_lastChangedGroup != 255)
-    {
-        if (_lastChangedGroup > GroupCount - 1)
-        {
-            _lastChangedGroup -= GroupCount;
-            for (int i = 0; i < ChannelCount; i++)
-                channels[i].setGroupState(_lastChangedGroup, _lastChangedValue == 1);
-        }
-        else
-        {
-            for (int i = 0; i < ChannelCount; i++)
-                channels[i].setGroupState(_lastChangedGroup, _lastChangedValue);
-        }
-
-        _lastChangedGroup = 255;
     }
 }
 
@@ -617,23 +598,9 @@ bool DaliModule::processGroupKo(int koNum, GroupObject &ko)
         return false;
 
     int index = floor((koNum - DGWG_KoOffset) / DGWG_KoBlockSize);
-    int chanIndex = (koNum - DGWG_KoOffset) % DGWG_KoBlockSize;
     // logDebugP("For Group %i", index);
+    // Group members are updated directly by the group channel (DaliChannel::setDimmState)
     groups[index].processInputKo(ko);
-
-    if (chanIndex == DGWG_Koswitch_state)
-    {
-        _lastChangedGroup = index + GroupCount;
-        uint8_t value = ko.value(DPT_Switch);
-        _lastChangedValue = DaliHelper::percentToArc(value);
-    }
-    if (chanIndex == DGWG_Kodimm_state)
-    {
-        _lastChangedGroup = index;
-        uint8_t value = ko.value(DPT_Switch);
-        _lastChangedValue = DaliHelper::percentToArc(value);
-    }
-
     return true;
 }
 

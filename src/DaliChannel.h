@@ -29,6 +29,7 @@ class DaliChannel : public OpenKNX::Channel
 		void init(uint8_t channelIndex, bool isGroup);
 		void setOnValue(uint8_t value);
 		void setGroups(uint16_t groupBits, DaliChannel* groups);
+		void setMembers(DaliChannel* channels);
 		void setDimmRef(uint8_t ref);
 		void setGroupState(uint16_t group, bool state);
 		void setGroupState(uint16_t group, uint8_t value);
@@ -47,9 +48,11 @@ class DaliChannel : public OpenKNX::Channel
 		// uint16_t flashSize() override;
 
 	private:
+        static constexpr uint8_t ChannelCount = DaliConstants::ChannelCount;
         static constexpr uint8_t GroupCount = DaliConstants::GroupCount;
         static constexpr uint8_t HclDisabled = 255;
         static constexpr uint8_t NoDimmReference = 255;
+        static constexpr uint8_t DaliMask = 255;
 
         enum class DimmDirection : uint8_t {
 			Down,
@@ -73,8 +76,8 @@ class DaliChannel : public OpenKNX::Channel
 		uint8_t _dimmStep = 0;
 		unsigned long _dimmLast = 0;
 		unsigned long _dimmLastStatus = 0;
-		uint8_t *currentDimmValue;
-		DimmType currentDimmType;
+		uint8_t *currentDimmValue = &currentStep;
+		DimmType currentDimmType = DimmType::Brigthness;
 		uint8_t _dimmStatusInterval = 0;
 		uint8_t _dimmReferenceAddress = NoDimmReference;
 		//Staircase light
@@ -120,6 +123,8 @@ class DaliChannel : public OpenKNX::Channel
 
 		//Group membership
 		uint16_t _groups = 0;
+		//Only set for groups: all short address channels, to propagate the group state to its members
+		DaliChannel* _members = nullptr;
 
 		void loopError();
 		void loopDimming();
@@ -128,6 +133,8 @@ class DaliChannel : public OpenKNX::Channel
 		uint16_t calcKoNumber(int asap);
 		void setSwitchState(bool value, bool isSwitchCommand = true);
 		void setDimmState(uint8_t value, bool isDimmCommand = true, bool isLastCommand = false);
+		void applyLevel(uint8_t arc);
+		void syncCurrentState(bool on);
 		void updateCurrentDimmValue();
 		void sendColor();
 		void sendColorAsRGB(uint8_t r, uint8_t g, uint8_t b);
