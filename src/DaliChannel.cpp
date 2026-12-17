@@ -154,23 +154,37 @@ void DaliChannel::loopDimming()
             }
             else if (_dimmDirection == DimmDirection::Down)
             {
-                if (currentDimmType == DimmType::Brigthness)
+                // never decrement below 0 (would wrap to 255 and keep dimming)
+                if (*currentDimmValue > 0)
+                    *currentDimmValue = *currentDimmValue - 1;
+
+                if (*currentDimmValue <= _min || *currentDimmValue == 0)
+                {
+                    logDebugP("Dimm Stop at: %i", *currentDimmValue);
+                    _dimmDirection = DimmDirection::None;
+
+                    if (currentDimmType == DimmType::Brigthness && !isDimmOffLocked())
+                    {
+                        logDebugP("Turn off device");
+                        daliMaster.sendCommand(_channelIndex, Dali::Command::OFF, _isGroup);
+                        *currentDimmValue = 0;
+                        syncCurrentState(false);
+                        // a pending level query was sent before OFF and would report the old level
+                        _discardQuery = _queryId != 0;
+                    }
+                    else
+                    {
+                        if (currentDimmType == DimmType::Brigthness)
+                            logDebugP("Stop here because Dimm off is locked!");
+                        if (*currentDimmValue < _min)
+                            *currentDimmValue = _min;
+                    }
+                    updateCurrentDimmValue();
+                }
+                else if (currentDimmType == DimmType::Brigthness)
                 {
                     queryActualLevel();
                     daliMaster.sendCommand(_channelIndex, Dali::Command::DOWN, _isGroup);
-                }
-
-                *currentDimmValue = *currentDimmValue - 1;
-                if (*currentDimmValue <= _min || *currentDimmValue == 0) {
-                    logDebugP("Dimm Stop at: %i", *currentDimmValue);
-                    updateCurrentDimmValue();
-                    if (isDimmOffLocked()) {
-                        logDebugP("Stop here because Dimm off is locked!");
-                        _dimmDirection = DimmDirection::None;
-                    } else {
-                        logDebugP("Turn off device");
-                        daliMaster.sendCommand(_channelIndex, Dali::Command::OFF, _isGroup);
-                    }
                 }
             }
             
@@ -252,6 +266,7 @@ void DaliChannel::loopQueryLevel()
         {
             // There is no response we can wait for
             _queryId = 0;
+            _discardQuery = false;
             return;
         }
         if(response.state == Dali::ResponseState::SENT || response.state == Dali::ResponseState::WAITING)
@@ -260,11 +275,18 @@ void DaliChannel::loopQueryLevel()
         {
             logErrorP("EVG did not respond");
             _queryId = 0;
+            _discardQuery = false;
             return;
         }
         else
         {
             _queryId = 0;
+            if(_discardQuery)
+            {
+                _discardQuery = false;
+                logDebugP("Discard outdated actual level");
+                return;
+            }
             if(response.frame.flags & DALI_FRAME_ERROR)
             {
                 logErrorP("EVG reports an error");
@@ -560,7 +582,7 @@ void DaliChannel::handleSwitchStaircase(GroupObject &ko)
         daliMaster.sendArc(_channelIndex, onValue, _isGroup);
         if(_hclCurve != HclDisabled && _hclIsAutoMode)
             setTemperature(_hclCurrentTemp);
-        setDimmState(DaliHelper::percentToArc(onValue));
+        setDimmState(onValue); // onValue is already an arc value
     }
     else
     {
@@ -880,6 +902,7 @@ void DaliChannel::queryActualLevel()
     }
 
     _queryId = daliMaster.sendCommand(_isGroup ? _dimmReferenceAddress : _channelIndex, Dali::Command::QUERY_ACTUAL_LEVEL, false, true);
+    _discardQuery = false;
 }
 
 void DaliChannel::sendColor()

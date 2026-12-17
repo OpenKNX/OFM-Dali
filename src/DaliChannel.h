@@ -114,6 +114,7 @@ class DaliChannel : public OpenKNX::Channel
 
 		//Querying current state
 		uint32_t _queryId = 0;
+		bool _discardQuery = false;
 		uint16_t _queryInterval = 0;
 		unsigned long _lastValueQuery = 0;
 
