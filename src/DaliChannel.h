@@ -80,6 +80,10 @@ class DaliChannel : public OpenKNX::Channel
 		DimmType currentDimmType = DimmType::Brigthness;
 		uint8_t _dimmStatusInterval = 0;
 		uint8_t _dimmReferenceAddress = NoDimmReference;
+		static constexpr uint8_t DimmStallLimit = 3; // equal level answers in a row = limit reached
+		uint8_t _dimmLastLevel = DaliMask;
+		uint8_t _dimmStallCount = 0;
+		bool _dimmFinalQuery = false; // query the real level after dimming stopped
 		//Staircase light
 		unsigned long startTime = 0;
 		uint interval = 0;
@@ -129,6 +133,9 @@ class DaliChannel : public OpenKNX::Channel
 
 		void loopError();
 		void loopDimming();
+		void stepDimmColor();
+		void handleDimmLevel(uint8_t level);
+		void stopDimming();
 		void loopStaircase();
 		void loopQueryLevel();
 		uint16_t calcKoNumber(int asap);
@@ -136,6 +143,8 @@ class DaliChannel : public OpenKNX::Channel
 		void setDimmState(uint8_t value, bool isDimmCommand = true, bool isLastCommand = false);
 		void applyLevel(uint8_t arc);
 		void syncCurrentState(bool on);
+		bool useHclBrightness();
+		bool useHclTemperature();
 		void updateCurrentDimmValue();
 		void sendColor();
 		void sendColorAsRGB(uint8_t r, uint8_t g, uint8_t b);

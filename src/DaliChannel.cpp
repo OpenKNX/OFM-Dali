@@ -127,75 +127,131 @@ void DaliChannel::loopStaircase()
 
 void DaliChannel::loopDimming()
 {
-    if (_dimmDirection != DimmDirection::None)
+    if (_dimmDirection == DimmDirection::None)
     {
-        if(millis() - _dimmLast > DimmInterval)
+        // The ballast keeps fading up to DimmInterval after the last UP/DOWN,
+        // so the final level is queried afterwards and reported by loopQueryLevel().
+        if (_dimmFinalQuery && _queryId == 0 && millis() - _dimmLast > DimmInterval)
         {
-            if (_dimmDirection == DimmDirection::Up)
-            {
-                if (currentDimmType == DimmType::Brigthness)
-                {
-                    queryActualLevel();
-                    daliMaster.sendCommand(_channelIndex, Dali::Command::UP, _isGroup);
-                }
-
-                *currentDimmValue = *currentDimmValue + 1;
-                if (*currentDimmValue == 254)
-                {
-                    logDebugP("Dimm Stop at 254");
-                    _dimmDirection = DimmDirection::None;
-                    updateCurrentDimmValue();
-                }else if (*currentDimmValue >= _max)
-                {
-                    logDebugP("Dimm Stop at max %i (%i)", _max, *currentDimmValue);
-                    _dimmDirection = DimmDirection::None;
-                    updateCurrentDimmValue();
-                }
-            }
-            else if (_dimmDirection == DimmDirection::Down)
-            {
-                // never decrement below 0 (would wrap to 255 and keep dimming)
-                if (*currentDimmValue > 0)
-                    *currentDimmValue = *currentDimmValue - 1;
-
-                if (*currentDimmValue <= _min || *currentDimmValue == 0)
-                {
-                    logDebugP("Dimm Stop at: %i", *currentDimmValue);
-                    _dimmDirection = DimmDirection::None;
-
-                    if (currentDimmType == DimmType::Brigthness && !isDimmOffLocked())
-                    {
-                        logDebugP("Turn off device");
-                        daliMaster.sendCommand(_channelIndex, Dali::Command::OFF, _isGroup);
-                        *currentDimmValue = 0;
-                        syncCurrentState(false);
-                        // a pending level query was sent before OFF and would report the old level
-                        _discardQuery = _queryId != 0;
-                    }
-                    else
-                    {
-                        if (currentDimmType == DimmType::Brigthness)
-                            logDebugP("Stop here because Dimm off is locked!");
-                        if (*currentDimmValue < _min)
-                            *currentDimmValue = _min;
-                    }
-                    updateCurrentDimmValue();
-                }
-                else if (currentDimmType == DimmType::Brigthness)
-                {
-                    queryActualLevel();
-                    daliMaster.sendCommand(_channelIndex, Dali::Command::DOWN, _isGroup);
-                }
-            }
-            
-            _dimmLast = millis();
+            _dimmFinalQuery = false;
+            queryActualLevel();
         }
+        return;
+    }
 
-        if(_dimmStatusInterval != 0 && millis() - _dimmLastStatus > (_dimmStatusInterval*100))
+    if(millis() - _dimmLast > DimmInterval)
+    {
+        if (currentDimmType == DimmType::Brigthness)
         {
-            _dimmLastStatus = millis();
-            updateCurrentDimmValue();
+            // No internal counting: one UP/DOWN fades for 200 ms at the ballast's fade rate.
+            // The real level is queried each step, limits are handled in handleDimmLevel().
+            daliMaster.sendCommand(_channelIndex, _dimmDirection == DimmDirection::Up ? Dali::Command::UP : Dali::Command::DOWN, _isGroup);
+            if (_queryId == 0)
+                queryActualLevel();
         }
+        else
+        {
+            stepDimmColor();
+        }
+        _dimmLast = millis();
+    }
+
+    if(_dimmDirection != DimmDirection::None && _dimmStatusInterval != 0 && millis() - _dimmLastStatus > (_dimmStatusInterval*100))
+    {
+        _dimmLastStatus = millis();
+        updateCurrentDimmValue();
+    }
+}
+
+void DaliChannel::stepDimmColor()
+{
+    if (_dimmDirection == DimmDirection::Up)
+    {
+        *currentDimmValue = *currentDimmValue + 1;
+        if (*currentDimmValue >= 254 || *currentDimmValue >= _max)
+        {
+            logDebugP("Dimm Stop at max %i (%i)", _max, *currentDimmValue);
+            stopDimming();
+        }
+    }
+    else
+    {
+        // never decrement below 0 (would wrap to 255 and keep dimming)
+        if (*currentDimmValue > 0)
+            *currentDimmValue = *currentDimmValue - 1;
+
+        if (*currentDimmValue <= _min || *currentDimmValue == 0)
+        {
+            logDebugP("Dimm Stop at: %i", *currentDimmValue);
+            if (*currentDimmValue < _min)
+                *currentDimmValue = _min;
+            stopDimming();
+        }
+    }
+}
+
+void DaliChannel::handleDimmLevel(uint8_t level)
+{
+    // The level does not change any more: the ballast reached its own limit
+    // (e.g. its physical min level is above _min). Even at the slowest fade rate
+    // (2.8 steps/s) the level changes within DimmStallLimit steps of 200 ms.
+    if (level == _dimmLastLevel)
+    {
+        if (_dimmStallCount < 255)
+            _dimmStallCount++;
+    }
+    else
+    {
+        _dimmStallCount = 0;
+    }
+    _dimmLastLevel = level;
+    *currentDimmValue = level;
+
+    bool stalled = _dimmStallCount >= DimmStallLimit;
+
+    if (_dimmDirection == DimmDirection::Up)
+    {
+        if (level >= _max || stalled)
+        {
+            logDebugP("Dimm Stop at max %i (%i)", _max, level);
+            stopDimming();
+        }
+        return;
+    }
+
+    if (level > _min && !stalled)
+        return;
+
+    logDebugP("Dimm Stop at min %i (%i)", _min, level);
+    if (isDimmOffLocked())
+    {
+        logDebugP("Stop here because Dimm off is locked!");
+        stopDimming();
+        return;
+    }
+
+    logDebugP("Turn off device");
+    _dimmDirection = DimmDirection::None;
+    _dimmFinalQuery = false;
+    daliMaster.sendCommand(_channelIndex, Dali::Command::OFF, _isGroup);
+    // a pending level query was sent before OFF and would report the old level
+    _discardQuery = _queryId != 0;
+    applyLevel(0);
+}
+
+void DaliChannel::stopDimming()
+{
+    _dimmDirection = DimmDirection::None;
+    if (currentDimmType == DimmType::Brigthness)
+    {
+        // report the real level once the ballast has finished fading (see loopDimming)
+        _dimmFinalQuery = true;
+        // a pending query was sent while still fading
+        _discardQuery = _queryId != 0;
+    }
+    else
+    {
+        updateCurrentDimmValue();
     }
 }
 
@@ -303,10 +359,10 @@ void DaliChannel::loopQueryLevel()
 
                 if(currentDimmType == DimmType::Brigthness && _dimmDirection != DimmDirection::None)
                 {
-                    // While dimming only correct the internal value. Reporting is done by
-                    // loopDimming() (dimm state interval / stop), otherwise every dimm step
+                    // While dimming only track the level and check the limits. Reporting is done by
+                    // loopDimming() (dimm state interval / final query), otherwise every dimm step
                     // would send telegrams for this channel and all group members.
-                    *currentDimmValue = data;
+                    handleDimmLevel(data);
                     return;
                 }
 
@@ -510,33 +566,21 @@ void DaliChannel::handleSwitchNormal(GroupObject &ko)
         if (onValue == 0)
             onValue = isNight ? _lastNightValue : _lastDayValue;
     
-        bool hclBriActivated = false;
-        if(_hclCurve != HclDisabled && _hclIsAutoMode)
+        if(useHclBrightness())
         {
-            uint8_t _channelIndex = _hclCurve;
-            hclBriActivated = ParamDGWH_checkBrightness;
-            if(hclBriActivated)
-            {
-                onValue = DaliHelper::percentToArc(_hclCurrentBri);
-                logDebugP("Turning on HCL");
-            }
-        }
-        if(!hclBriActivated) {
+            onValue = DaliHelper::percentToArc(_hclCurrentBri);
+            logDebugP("Turning on HCL");
+        } else {
             logDebugP(isNight ? "Turning on night value" : "Turning on day value");
         }
         daliMaster.sendArc(_channelIndex, onValue, _isGroup);
 
-        bool hclTempActivated = false;
-        if(_hclCurve != HclDisabled && _hclIsAutoMode)
+        if(useHclTemperature())
         {
-            uint8_t _channelIndex = _hclCurve;
-            hclTempActivated = ParamDGWH_checkTemperature;
-            if(hclTempActivated)
-            {
-                logDebugP("Setting temperature to %iK", _hclCurrentTemp);
-                setTemperature(_hclCurrentTemp);
-            }
+            logDebugP("Setting temperature to %iK", _hclCurrentTemp);
+            setTemperature(_hclCurrentTemp);
         }
+        // also syncs currentState with the level really sent
         setDimmState(onValue, true);
     }
     else
@@ -545,7 +589,24 @@ void DaliChannel::handleSwitchNormal(GroupObject &ko)
         daliMaster.sendArc(_channelIndex, 0x00, _isGroup);
         setSwitchState(false);
     }
-    currentState = value;
+}
+
+bool DaliChannel::useHclBrightness()
+{
+    // 0 = no HCL value received yet, fall back to the configured on value
+    if(_hclCurve == HclDisabled || !_hclIsAutoMode || _hclCurrentBri == 0)
+        return false;
+    uint8_t _channelIndex = _hclCurve; // ParamDGWH_* are indexed by the curve
+    return ParamDGWH_checkBrightness;
+}
+
+bool DaliChannel::useHclTemperature()
+{
+    // 0 = no HCL value received yet, keep the current colour temperature
+    if(_hclCurve == HclDisabled || !_hclIsAutoMode || _hclCurrentTemp == 0)
+        return false;
+    uint8_t _channelIndex = _hclCurve; // ParamDGWH_* are indexed by the curve
+    return ParamDGWH_checkTemperature;
 }
 
 void DaliChannel::handleSwitchStaircase(GroupObject &ko)
@@ -572,7 +633,7 @@ void DaliChannel::handleSwitchStaircase(GroupObject &ko)
         uint8_t onValue = isNight ? _onNight : _onDay;
         if (onValue == 0)
             onValue = isNight ? _lastNightValue : _lastDayValue;
-        if(_hclCurve != HclDisabled && _hclIsAutoMode)
+        if(useHclBrightness())
         {
             onValue = DaliHelper::percentToArc(_hclCurrentBri);
             logDebugP("Turning on HCL");
@@ -580,7 +641,7 @@ void DaliChannel::handleSwitchStaircase(GroupObject &ko)
             logDebugP(isNight ? "Turning on night value" : "Turning on day value");
         }
         daliMaster.sendArc(_channelIndex, onValue, _isGroup);
-        if(_hclCurve != HclDisabled && _hclIsAutoMode)
+        if(useHclTemperature())
             setTemperature(_hclCurrentTemp);
         setDimmState(onValue); // onValue is already an arc value
     }
@@ -617,15 +678,19 @@ void DaliChannel::koHandleDimmRel(GroupObject &ko)
     if (_dimmStep == 0)
     {
         logDebugP("Dimm Stop");
-        _dimmDirection = DimmDirection::None;
-        _dimmLast = 0;
-        updateCurrentDimmValue();
+        // keep _dimmLast: the final level query waits for the last fade to end
+        if (_dimmDirection != DimmDirection::None)
+            stopDimming();
         return;
     }
 
     currentDimmValue = &currentStep;
     currentDimmType = DimmType::Brigthness;
     _dimmLastStatus = millis();
+    _dimmLast = 0; // send the first step immediately
+    _dimmFinalQuery = false;
+    _dimmLastLevel = DaliMask; // no level known yet
+    _dimmStallCount = 0;
     _dimmDirection = ko.value(Dpt(3, 7, 0)) ? DimmDirection::Up : DimmDirection::Down;
     if (_dimmDirection == DimmDirection::Up)
     {
@@ -694,54 +759,54 @@ void DaliChannel::koHandleLock(GroupObject &ko)
     if (currentIsLocked == value)
         return;
     currentIsLocked = value;
+
+    // a running relative dimming would otherwise continue while locked
+    if (currentIsLocked && _dimmDirection != DimmDirection::None)
+        stopDimming();
+
     uint8_t behave;
-    uint8_t behavevalue;
+    uint8_t percent;
     if (currentIsLocked)
     {
         logDebugP("Locking");
-        behave = ParamDGW_lockbehave;
-        behavevalue = ParamDGW_lockvalue;
+        behave = _isGroup ? ParamDGWG_lockbehave : ParamDGW_lockbehave;
+        percent = _isGroup ? ParamDGWG_lockvalue : ParamDGW_lockvalue;
     }
     else
     {
         logDebugP("Unlocking");
-        behave = ParamDGW_unlockbehave;
-        behavevalue = ParamDGW_unlockvalue;
+        behave = _isGroup ? ParamDGWG_unlockbehave : ParamDGW_unlockbehave;
+        percent = _isGroup ? ParamDGWG_unlockvalue : ParamDGW_unlockvalue;
     }
 
+    uint8_t arc = 0;
     switch (behave)
     {
-    // nothing
     case PT_lock_no:
         logDebugP("Nothing");
         return;
 
-    // Turn off
-    case PT_lock_off:
-    {
-        logDebugP("On");
-        behavevalue = isNight ? _onNight : _onDay;
-        break;
-    }
-
-    // Turn on
     case PT_lock_on:
-    {
-        logDebugP("Off");
-        behavevalue = 0;
+        // _onDay/_onNight are already arc values, 0 = use the last value
+        arc = isNight ? _onNight : _onDay;
+        if (arc == 0)
+            arc = isNight ? _lastNightValue : _lastDayValue;
+        logDebugP("On");
         break;
-    }
 
-    // Fixed value
+    case PT_lock_off:
+        arc = 0;
+        logDebugP("Off");
+        break;
+
     case PT_lock_value:
-    {
-        logDebugP("Value");
+        arc = DaliHelper::percentToArc(percent);
+        logDebugP("Value %i%%", percent);
         break;
     }
-    }
-    logDebugP("%i - %i", behavevalue, DaliHelper::percentToArc(behavevalue));
-    daliMaster.sendArc(_channelIndex, behavevalue, _isGroup);
-    setDimmState(DaliHelper::percentToArc(behavevalue));
+    logDebugP("Send arc %i", arc);
+    daliMaster.sendArc(_channelIndex, arc, _isGroup);
+    setDimmState(arc);
 }
 
 void DaliChannel::koHandleColor(GroupObject &ko)
@@ -1014,6 +1079,9 @@ void DaliChannel::setDimmState(uint8_t value, bool isDimmCommand, bool isLastCom
 
     if (isDimmCommand)
     {
+        // keep the internal state in sync for every switch/dimm path
+        // (absolute dimming, lock, color, ...), relative dimming and HCL rely on it
+        syncCurrentState(value > 0);
         setSwitchState(value > 0, false);
         currentStep = value;
     }
