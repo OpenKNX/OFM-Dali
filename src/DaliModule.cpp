@@ -300,8 +300,6 @@ int16_t DaliModule::getInfo(byte address, uint8_t command, uint8_t additional)
     return -1;
 }
 
-// Reads a single location of the memory bank selected via DTR1. DTR0 is set explicitly for
-// every read, because after a missing answer it is unknown whether the gear incremented it.
 int16_t DaliModule::readMemoryLocation(byte address, uint8_t location)
 {
     daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR, location);
@@ -1217,7 +1215,10 @@ void DaliModule::writeDimmingCurve(uint8_t address, uint8_t curve)
 
     logDebugP("set dimming curve %s", curve == 0 ? "logarithmic" : "linear");
     daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR, curve);
-    daliMaster.sendExtendedCommand(address, LedModuleDeviceType, (uint8_t)Dali::ExtendedCommandDT6::SELECT_DIMMING_CURVE);
+    // IEC 62386-102/-207: config command, must be sent twice within 100 ms
+    daliMaster.sendSpecialCommand(Dali::SpecialCommand::ENABLE_DT, LedModuleDeviceType);
+    daliMaster.sendCommand(address, (uint8_t)Dali::ExtendedCommandDT6::SELECT_DIMMING_CURVE);
+    daliMaster.sendCommand(address, (uint8_t)Dali::ExtendedCommandDT6::SELECT_DIMMING_CURVE);
 }
 
 void DaliModule::funcHandleEvgRead(uint8_t *data, uint8_t *resultData, uint8_t &resultLength)
