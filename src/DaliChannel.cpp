@@ -667,9 +667,11 @@ void DaliChannel::koHandleDimmAbs(GroupObject &ko)
     if(_isGroup ? ParamDGWG_hcl_manu_bri : ParamDGW_hcl_manu_bri)
         _hclIsAutoMode = false;
 
-    uint8_t value = ko.value(Dpt(5, 1));
-    logDebugP("Dimming absolute to %i%%", value);
+    // read the raw byte: Dpt(5, 1) rounds to whole percent (0x01 would become 0 = OFF)
+    uint8_t raw = ko.value(Dpt(5, 4));
+    float value = DaliHelper::dpt5ToPercent(raw);
     uint8_t arc = DaliHelper::percentToArc(value);
+    logDebugP("Dimming absolute to %.2f%% (arc %i)", value, arc);
     daliMaster.sendArc(_channelIndex, arc, _isGroup);
     setDimmState(arc, true, true);
 }
@@ -795,7 +797,7 @@ void DaliChannel::handleColorHSV(GroupObject &ko)
     sendKoStateOnChange(DGW_Kocolor_rgb_state, value, Dpt(232, 600));
     sendKoStateOnChange(DGW_Kocolor_red_state, currentColor[0], Dpt(5, 4));
     sendKoStateOnChange(DGW_Kocolor_green_state, currentColor[1], Dpt(5, 4));
-    sendKoStateOnChange(DGW_Kodimm_state, currentColor[2], Dpt(5, 4));
+    sendKoStateOnChange(DGW_Kocolor_blue_state, currentColor[2], Dpt(5, 4));
 
     sendColor();
 }
@@ -879,8 +881,10 @@ void DaliChannel::setTemperature(uint16_t value)
 void DaliChannel::setBrightness(uint8_t value)
 {
     logDebugP("Set Brightness: %i %%", value);
-    daliMaster.sendArc(_channelIndex, DaliHelper::percentToArc(value), _isGroup);
-    sendKoStateOnChange(DGW_Kodimm_state, value, Dpt(5, 1));
+    uint8_t arc = DaliHelper::percentToArc(value);
+    daliMaster.sendArc(_channelIndex, arc, _isGroup);
+    // report the level that was really sent (raw byte, see setDimmState)
+    sendKoStateOnChange(DGW_Kodimm_state, DaliHelper::arcToDpt5(arc), Dpt(5, 4));
 }
 
 bool DaliChannel::isDimmOnLocked() {
@@ -1014,12 +1018,13 @@ void DaliChannel::setDimmState(uint8_t value, bool isDimmCommand, bool isLastCom
         currentStep = value;
     }
 
-    float perc = DaliHelper::arcToPercentFloat(value);
+    // raw DPT 5.001 byte: full resolution and a lamp that is on is never reported as 0%
+    uint8_t raw = DaliHelper::arcToDpt5(value);
 
     GroupObject& ko = knx.getGroupObject(calcKoNumber(DGW_Kodimm_state));
-    if(ko.valueNoSendCompare(perc, Dpt(5, 1)))
+    if(ko.valueNoSendCompare(raw, Dpt(5, 4)))
     {
-        logDebugP("SetDimmState %.1f/%i", perc, value);
+        logDebugP("SetDimmState %.2f/%i", DaliHelper::arcToPercentFloat(value), value);
         ko.objectWritten();
     }
 

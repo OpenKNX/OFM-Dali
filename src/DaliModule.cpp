@@ -687,10 +687,11 @@ void DaliModule::koHandleSwitch(GroupObject &ko)
 
 void DaliModule::koHandleDimm(GroupObject &ko)
 {
-    uint8_t value = ko.value(Dpt(5, 1));
-    logDebugP("Broadcast Dimm %i", value);
-    value = ((253 / 3) * (log10(value) + 1)) + 1;
-    value++;
+    // read the raw byte: Dpt(5, 1) rounds to whole percent
+    uint8_t raw = ko.value(Dpt(5, 4));
+    float percent = DaliHelper::dpt5ToPercent(raw);
+    uint8_t value = DaliHelper::percentToArc(percent);
+    logDebugP("Broadcast Dimm %.2f%% (arc %i)", percent, value);
     daliMaster.sendArc(BroadcastAddress, value, true);
 
     broadcastGroupState(value);
@@ -708,9 +709,11 @@ void DaliModule::koHandleDayNight(GroupObject &ko)
 
 void DaliModule::koHandleOnValue(GroupObject &ko)
 {
-    uint8_t value = ko.value(Dpt(5, 1));
-    logDebugP("KO OnValue: %i", value);
-    value = DaliHelper::percentToArc(value);
+    // read the raw byte: Dpt(5, 1) rounds to whole percent
+    uint8_t raw = ko.value(Dpt(5, 4));
+    float percent = DaliHelper::dpt5ToPercent(raw);
+    uint8_t value = DaliHelper::percentToArc(percent);
+    logDebugP("KO OnValue: %.2f%% (arc %i)", percent, value);
 
     setAllOnValue(value);
 }
