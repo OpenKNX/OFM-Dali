@@ -99,6 +99,7 @@ class DaliAddressing
         void stepAddressingSearchHigh();
         void stepAddressingSearchMid();
         void stepAddressingSearchLow();
+        bool searchByteChanged(uint8_t shift) const;
         void stepAddressingCompare();
         void stepAddressingCheckFound();
         void stepAddressingGetShort();
@@ -136,6 +137,8 @@ class DaliAddressing
         uint8_t _adrNew = 0;
         byte _adrIterations = 0;
         unsigned long _adrSearch = 0;
+        unsigned long _adrSearchSent = 0;
+        bool _adrSearchSentValid = false;
         bool _adrAssign = false;
         bool _adrOnlyNew = false;
         bool _adrRandomize = false;
