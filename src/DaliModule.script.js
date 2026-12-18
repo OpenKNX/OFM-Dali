@@ -150,10 +150,21 @@ function bytesToHex(data, start, end) {
 }
 
 function bytesToDecimal(data, start, end) {
-    var value = 0;
-    for (var i = start; i < end; i++)
-        value = value * 256 + data[i];
-    return value.toString();
+    // Decimal digits, least significant first; avoids Number precision loss (> 2^53)
+    var digits = [0];
+    for (var i = start; i < end; i++) {
+        var carry = data[i];
+        for (var j = 0; j < digits.length; j++) {
+            var v = digits[j] * 256 + carry;
+            digits[j] = v % 10;
+            carry = Math.floor(v / 10);
+        }
+        while (carry > 0) {
+            digits.push(carry % 10);
+            carry = Math.floor(carry / 10);
+        }
+    }
+    return digits.reverse().join("");
 }
 
 function clearDeviceInfoParas(device, prefix) {
