@@ -192,7 +192,7 @@
               <Parameter Id="%AID%_P-%T%2%CC%135" Name="%C%serialNumber" ParameterType="%AID%_PT-name30" Text="" Access="Read" Value="" />
               <Parameter Id="%AID%_P-%T%2%CC%136" Name="%C%hardwareVersion" ParameterType="%AID%_PT-name14" Text="" Access="Read" Value="" />
               <Parameter Id="%AID%_P-%T%2%CC%137" Name="%C%vendor" ParameterType="%AID%_PT-name30" Text="" Access="Read" Value="" />
-              <Parameter Id="%AID%_P-%T%2%CC%138" Name="%C%physMinLevel" ParameterType="%AID%_PT-floatPercent" Text="" Access="Read" Value="0" />
+              <Parameter Id="%AID%_P-%T%2%CC%138" Name="%C%physMinLevel" ParameterType="%AID%_PT-name14" Text="" Access="Read" Value="" />
               <Parameter Id="%AID%_P-%T%2%CC%139" Name="%C%articleNumber" ParameterType="%AID%_PT-name30" Text="" Access="Read" Value="" />
             </Parameters>
             <ParameterRefs>

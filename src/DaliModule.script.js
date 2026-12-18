@@ -627,9 +627,9 @@ function dali_readInfo(device, online, progress, context) {
         setPara(device, prefix + "hardwareVersion", resp[17] + "." + resp[18]);
 
         if (errorByte & ERR_INFO_PHYSMIN)
-            setPara(device, prefix + "physMinLevel", "0");
+            setPara(device, prefix + "physMinLevel", "-");
         else
-            setPara(device, prefix + "physMinLevel", arcToPercent(resp[20]).toFixed(2).replace(".", ","));
+            setPara(device, prefix + "physMinLevel", arcToPercent(resp[20]).toFixed(2).replace(".", ",") + " %");
 
         if (errorByte & ERR_INFO_LEGACY_BANK0)
             progress.setText("Read (legacy DALI gear, serial number may be incomplete)");
