@@ -91,6 +91,11 @@ function arcToPercent(arc) {
 var ERR_INFO_MEMORY_READ = 1;
 var ERR_INFO_LEGACY_BANK0 = 2;
 var ERR_INFO_PHYSMIN = 4;
+var ERR_INFO_GTIN_UNAVAILABLE = 8;
+var ERR_INFO_FW_VERSION_UNAVAILABLE = 16;
+var ERR_INFO_SERIAL_UNAVAILABLE = 32;
+var ERR_INFO_HW_VERSION_UNAVAILABLE = 64;
+var ERR_INFO_FIELDS_UNAVAILABLE = ERR_INFO_GTIN_UNAVAILABLE | ERR_INFO_FW_VERSION_UNAVAILABLE | ERR_INFO_SERIAL_UNAVAILABLE | ERR_INFO_HW_VERSION_UNAVAILABLE;
 
 // Splits a decimal GTIN into vendor name (or "Unknown (<country>)") and article/model
 // number (item reference, only known once the vendor's GS1 company prefix matches).
@@ -555,7 +560,7 @@ function dali_scan(device, online, progress, context) {
 
                 try {
                     var infoResp = online.invokeFunctionProperty(DALI_OBJECT_INDEX, DALI_PROPERTY_ID, [FUNC_READ_INFO, shortAddr]);
-                    if (infoResp[0] == 0 && !(infoResp[21] & ERR_INFO_MEMORY_READ))
+                    if (infoResp[0] == 0 && !(infoResp[21] & (ERR_INFO_MEMORY_READ | ERR_INFO_GTIN_UNAVAILABLE)))
                         device.getParameterByName("DGW_ballastVendor" + counter).value = parseGtin(bytesToDecimal(infoResp, 1, 7)).vendor;
                     else
                         device.getParameterByName("DGW_ballastVendor" + counter).value = "Unknown";
@@ -617,22 +622,34 @@ function dali_readInfo(device, online, progress, context) {
         if (errorByte & ERR_INFO_MEMORY_READ)
             throw new Error("Gear did not respond to Memory Bank 0 read");
 
-        var gtin = bytesToDecimal(resp, 1, 7);
-        var gtinInfo = parseGtin(gtin);
-        setPara(device, prefix + "gtin", gtin);
-        setPara(device, prefix + "vendor", gtinInfo.vendor);
-        setPara(device, prefix + "articleNumber", gtinInfo.articleNumber);
-        setPara(device, prefix + "firmwareVersion", resp[7] + "." + resp[8]);
-        setPara(device, prefix + "serialNumber", bytesToDecimal(resp, 9, 17));
-        setPara(device, prefix + "hardwareVersion", resp[17] + "." + resp[18]);
+        var isLegacy = (errorByte & ERR_INFO_LEGACY_BANK0) != 0;
+
+        if (errorByte & ERR_INFO_GTIN_UNAVAILABLE) {
+            setPara(device, prefix + "gtin", "-");
+            setPara(device, prefix + "vendor", "Unknown");
+            setPara(device, prefix + "articleNumber", "-");
+        } else {
+            var gtin = bytesToDecimal(resp, 1, 7);
+            var gtinInfo = parseGtin(gtin);
+            setPara(device, prefix + "gtin", gtin);
+            setPara(device, prefix + "vendor", gtinInfo.vendor);
+            setPara(device, prefix + "articleNumber", gtinInfo.articleNumber);
+        }
+
+        setPara(device, prefix + "firmwareVersion", (errorByte & ERR_INFO_FW_VERSION_UNAVAILABLE) ? "-" : resp[7] + "." + resp[8]);
+        // Legacy (2009) gear only defines a 4 byte serial number
+        setPara(device, prefix + "serialNumber", (errorByte & ERR_INFO_SERIAL_UNAVAILABLE) ? "-" : bytesToDecimal(resp, 9, isLegacy ? 13 : 17));
+        setPara(device, prefix + "hardwareVersion", (errorByte & ERR_INFO_HW_VERSION_UNAVAILABLE) ? "-" : resp[17] + "." + resp[18]);
 
         if (errorByte & ERR_INFO_PHYSMIN)
             setPara(device, prefix + "physMinLevel", "-");
         else
             setPara(device, prefix + "physMinLevel", arcToPercent(resp[20]).toFixed(2).replace(".", ",") + " %");
 
-        if (errorByte & ERR_INFO_LEGACY_BANK0)
-            progress.setText("Read (legacy DALI gear, serial number may be incomplete)");
+        if (isLegacy)
+            progress.setText("Read (legacy DALI gear, only 4 byte serial number and no hardware version available)");
+        else if (errorByte & ERR_INFO_FIELDS_UNAVAILABLE)
+            progress.setText("Device info partially read, some fields are not available");
         else
             progress.setText("Device info read successfully");
     } catch (e) {

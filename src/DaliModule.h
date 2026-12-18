@@ -73,6 +73,7 @@ class DaliModule : public OpenKNX::Module
 #endif
 		bool _currentLockState = false;
 		int16_t getInfo(byte address, uint8_t command, uint8_t additional = 0);
+		int16_t readMemoryLocation(byte address, uint8_t location);
 	
 		DaliAddressing _addressing{daliMaster};
 		uint8_t _initDataIndex = 0;

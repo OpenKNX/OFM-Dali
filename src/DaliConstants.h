@@ -40,18 +40,34 @@ namespace DaliConstants
     };
 
     // Bit flags for funcHandleReadInfo's errorByte (must match ERR_INFO_* in DaliModule.script.js).
+    // MEMORY_READ_FAILED means Memory Bank 0 is not readable at all; the *_UNAVAILABLE bits
+    // flag single fields that could not be read (missing location or no answer).
     struct InfoErrorBit
     {
         static constexpr uint8_t MEMORY_READ_FAILED = 0b1;
         static constexpr uint8_t LEGACY_BANK0 = 0b10;
         static constexpr uint8_t PHYS_MIN_FAILED = 0b100;
+        static constexpr uint8_t GTIN_UNAVAILABLE = 0b1000;
+        static constexpr uint8_t FW_VERSION_UNAVAILABLE = 0b10000;
+        static constexpr uint8_t SERIAL_UNAVAILABLE = 0b100000;
+        static constexpr uint8_t HW_VERSION_UNAVAILABLE = 0b1000000;
     };
 
     // Memory Bank 0 (IEC 62386-102 section 9.10.6) layout used by DaliModule::funcHandleReadInfo.
     // GTIN, firmware version, serial number and hardware version are contiguous.
+    // The 2009 edition only defines a 4 byte serial number (0x0B-0x0E); everything from 0x0F
+    // onwards is manufacturer-specific there.
     struct MemoryBank0Address
     {
+        static constexpr uint8_t LAST_ACCESSIBLE_LOCATION = 0x00;
         static constexpr uint8_t GTIN_START = 0x03;
+        static constexpr uint8_t GTIN_END = 0x08;
+        static constexpr uint8_t FW_VERSION_START = 0x09;
+        static constexpr uint8_t FW_VERSION_END = 0x0A;
+        static constexpr uint8_t SERIAL_START = 0x0B;
+        static constexpr uint8_t LEGACY_SERIAL_END = 0x0E;
+        static constexpr uint8_t SERIAL_END = 0x12;
+        static constexpr uint8_t HW_VERSION_START = 0x13;
         static constexpr uint8_t HW_VERSION_END = 0x14;
     };
     

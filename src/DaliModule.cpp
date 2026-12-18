@@ -300,6 +300,14 @@ int16_t DaliModule::getInfo(byte address, uint8_t command, uint8_t additional)
     return -1;
 }
 
+// Reads a single location of the memory bank selected via DTR1. DTR0 is set explicitly for
+// every read, because after a missing answer it is unknown whether the gear incremented it.
+int16_t DaliModule::readMemoryLocation(byte address, uint8_t location)
+{
+    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR, location);
+    return getInfo(address, Dali::Command::READ_MEMORY_LOCATION);
+}
+
 void DaliModule::loopBusState()
 {
     bool state = !digitalRead(REG1_APP_PIN7);
@@ -975,31 +983,58 @@ void DaliModule::funcHandleReadInfo(uint8_t *data, uint8_t *resultData, uint8_t 
     int16_t partVersion = getInfo(address, Dali::Command::QUERY_VERSION);
     resultData[MemoryBank0ResultOffset::PART102_VERSION] = (partVersion < 0) ? 0xFF : (uint8_t)partVersion;
     bool isLegacyBank0 = partVersion == 1;
-
-    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR1, 0); // select Memory Bank 0
-    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR, MemoryBank0Address::GTIN_START); // DTR0 = start address within the bank
-
-    // Bank 0 addresses 0x03-0x14 are contiguous (GTIN, firmware version, serial number,
-    // hardware version), so a single loop can read all of them - DTR0 auto-increments
-    // after every successful READ MEMORY LOCATION.
-    bool readFailed = false;
-    for (uint8_t i = 0; i < MemoryBank0ResultOffset::BLOCK_LENGTH; i++)
-    {
-        int16_t resp = getInfo(address, Dali::Command::READ_MEMORY_LOCATION);
-        if (resp < 0)
-        {
-            logErrorP("Dali Error (MEM): Code %i at offset %i", resp, i);
-            readFailed = true;
-            resultData[1 + i] = 0xFF;
-            continue;
-        }
-        resultData[1 + i] = (uint8_t)resp;
-    }
-
-    if (readFailed)
-        errorByte |= InfoErrorBit::MEMORY_READ_FAILED;
     if (isLegacyBank0)
         errorByte |= InfoErrorBit::LEGACY_BANK0;
+
+    for (uint8_t i = 0; i < MemoryBank0ResultOffset::BLOCK_LENGTH; i++)
+        resultData[1 + i] = 0xFF;
+
+    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR1, 0); // select Memory Bank 0
+
+    // Only read up to the last location the gear implements; reading beyond it gets no answer.
+    // Legacy gear stores manufacturer-specific data after the 4 byte serial number, so skip that.
+    uint32_t readMask = 0; // bit n set = location GTIN_START + n was read successfully
+    int16_t lastLocation = readMemoryLocation(address, MemoryBank0Address::LAST_ACCESSIBLE_LOCATION);
+    if (lastLocation < 0)
+    {
+        logErrorP("Dali Error (MEM): Memory Bank 0 not readable");
+        errorByte |= InfoErrorBit::MEMORY_READ_FAILED;
+    }
+    else
+    {
+        uint8_t endLocation = isLegacyBank0 ? MemoryBank0Address::LEGACY_SERIAL_END : MemoryBank0Address::HW_VERSION_END;
+        if (lastLocation < endLocation)
+            endLocation = (uint8_t)lastLocation;
+
+        for (uint8_t location = MemoryBank0Address::GTIN_START; location <= endLocation; location++)
+        {
+            int16_t resp = readMemoryLocation(address, location);
+            if (resp < 0)
+            {
+                logErrorP("Dali Error (MEM): Code %i at location 0x%02X", resp, location);
+                continue;
+            }
+            uint8_t offset = location - MemoryBank0Address::GTIN_START;
+            resultData[1 + offset] = (uint8_t)resp;
+            readMask |= (1UL << offset);
+        }
+    }
+
+    auto isFieldRead = [readMask](uint8_t start, uint8_t end) {
+        for (uint8_t location = start; location <= end; location++)
+            if (!(readMask & (1UL << (location - MemoryBank0Address::GTIN_START))))
+                return false;
+        return true;
+    };
+
+    if (!isFieldRead(MemoryBank0Address::GTIN_START, MemoryBank0Address::GTIN_END))
+        errorByte |= InfoErrorBit::GTIN_UNAVAILABLE;
+    if (!isFieldRead(MemoryBank0Address::FW_VERSION_START, MemoryBank0Address::FW_VERSION_END))
+        errorByte |= InfoErrorBit::FW_VERSION_UNAVAILABLE;
+    if (!isFieldRead(MemoryBank0Address::SERIAL_START, isLegacyBank0 ? MemoryBank0Address::LEGACY_SERIAL_END : MemoryBank0Address::SERIAL_END))
+        errorByte |= InfoErrorBit::SERIAL_UNAVAILABLE;
+    if (isLegacyBank0 || !isFieldRead(MemoryBank0Address::HW_VERSION_START, MemoryBank0Address::HW_VERSION_END))
+        errorByte |= InfoErrorBit::HW_VERSION_UNAVAILABLE;
 
     int16_t physMinResp = getInfo(address, Dali::Command::QUERY_PHYS_MIN);
     if (physMinResp < 0)
