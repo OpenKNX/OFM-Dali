@@ -24,6 +24,7 @@ namespace DaliConstants
         GetScene = 13,
         Identify = 14,
         ReadInfo = 15,
+        ReadGtin = 16,
     };
 
     // Bit flags for the errorByte shared by funcHandleEvgRead's helpers and readDimmingCurve (must match ERR_* in DaliModule.script.js).

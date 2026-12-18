@@ -13,6 +13,7 @@ var FUNC_GET_SCENE = 13;
 var FUNC_IDENTIFY = 14;
 var FUNC_FOUND_EVGS = 7;
 var FUNC_READ_INFO = 15;
+var FUNC_READ_GTIN = 16;
 
 var CHANNEL_COUNT = 64;
 var SCENE_COUNT = 16;
@@ -559,8 +560,8 @@ function dali_scan(device, online, progress, context) {
                 }
 
                 try {
-                    var infoResp = online.invokeFunctionProperty(DALI_OBJECT_INDEX, DALI_PROPERTY_ID, [FUNC_READ_INFO, shortAddr]);
-                    if (infoResp[0] == 0 && !(infoResp[21] & (ERR_INFO_MEMORY_READ | ERR_INFO_GTIN_UNAVAILABLE)))
+                    var infoResp = online.invokeFunctionProperty(DALI_OBJECT_INDEX, DALI_PROPERTY_ID, [FUNC_READ_GTIN, shortAddr]);
+                    if (infoResp[0] == 0 && !(infoResp[7] & ERR_INFO_GTIN_UNAVAILABLE))
                         device.getParameterByName("DGW_ballastVendor" + counter).value = parseGtin(bytesToDecimal(infoResp, 1, 7)).vendor;
                     else
                         device.getParameterByName("DGW_ballastVendor" + counter).value = "Unknown";

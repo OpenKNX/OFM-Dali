@@ -300,10 +300,27 @@ int16_t DaliModule::getInfo(byte address, uint8_t command, uint8_t additional)
     return -1;
 }
 
-int16_t DaliModule::readMemoryLocation(byte address, uint8_t location)
+// DTR0 auto-increments, so it is only re-set after a missing answer
+uint32_t DaliModule::readMemoryBank0(byte address, uint8_t start, uint8_t end, uint8_t *result, bool stopOnError)
 {
-    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR, location);
-    return getInfo(address, Dali::Command::READ_MEMORY_LOCATION);
+    uint32_t readMask = 0;
+    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR1, 0);
+    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR, start);
+    for (uint8_t location = start; location <= end; location++)
+    {
+        int16_t resp = getInfo(address, Dali::Command::READ_MEMORY_LOCATION);
+        if (resp < 0)
+        {
+            logErrorP("Dali Error (MEM): Code %i at location 0x%02X", resp, location);
+            if (stopOnError)
+                break;
+            daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR, location + 1);
+            continue;
+        }
+        result[location - start] = (uint8_t)resp;
+        readMask |= (1UL << (location - start));
+    }
+    return readMask;
 }
 
 void DaliModule::loopBusState()
@@ -900,6 +917,10 @@ bool DaliModule::processFunctionProperty(uint8_t objectIndex, uint8_t propertyId
         funcHandleReadInfo(data, resultData, resultLength);
         return true;
 
+    case FunctionId::ReadGtin:
+        funcHandleReadGtin(data, resultData, resultLength);
+        return true;
+
     default:
         return false;
     }
@@ -987,13 +1008,11 @@ void DaliModule::funcHandleReadInfo(uint8_t *data, uint8_t *resultData, uint8_t 
     for (uint8_t i = 0; i < MemoryBank0ResultOffset::BLOCK_LENGTH; i++)
         resultData[1 + i] = 0xFF;
 
-    daliMaster.sendSpecialCommand(Dali::SpecialCommand::SET_DTR1, 0); // select Memory Bank 0
-
     // Only read up to the last location the gear implements; reading beyond it gets no answer.
     // Legacy gear stores manufacturer-specific data after the 4 byte serial number, so skip that.
     uint32_t readMask = 0; // bit n set = location GTIN_START + n was read successfully
-    int16_t lastLocation = readMemoryLocation(address, MemoryBank0Address::LAST_ACCESSIBLE_LOCATION);
-    if (lastLocation < 0)
+    uint8_t lastLocation;
+    if (!readMemoryBank0(address, MemoryBank0Address::LAST_ACCESSIBLE_LOCATION, MemoryBank0Address::LAST_ACCESSIBLE_LOCATION, &lastLocation, true))
     {
         logErrorP("Dali Error (MEM): Memory Bank 0 not readable");
         errorByte |= InfoErrorBit::MEMORY_READ_FAILED;
@@ -1002,20 +1021,10 @@ void DaliModule::funcHandleReadInfo(uint8_t *data, uint8_t *resultData, uint8_t 
     {
         uint8_t endLocation = isLegacyBank0 ? MemoryBank0Address::LEGACY_SERIAL_END : MemoryBank0Address::HW_VERSION_END;
         if (lastLocation < endLocation)
-            endLocation = (uint8_t)lastLocation;
+            endLocation = lastLocation;
 
-        for (uint8_t location = MemoryBank0Address::GTIN_START; location <= endLocation; location++)
-        {
-            int16_t resp = readMemoryLocation(address, location);
-            if (resp < 0)
-            {
-                logErrorP("Dali Error (MEM): Code %i at location 0x%02X", resp, location);
-                continue;
-            }
-            uint8_t offset = location - MemoryBank0Address::GTIN_START;
-            resultData[1 + offset] = (uint8_t)resp;
-            readMask |= (1UL << offset);
-        }
+        if (endLocation >= MemoryBank0Address::GTIN_START)
+            readMask = readMemoryBank0(address, MemoryBank0Address::GTIN_START, endLocation, resultData + 1, false);
     }
 
     auto isFieldRead = [readMask](uint8_t start, uint8_t end) {
@@ -1048,6 +1057,19 @@ void DaliModule::funcHandleReadInfo(uint8_t *data, uint8_t *resultData, uint8_t 
 
     resultData[MemoryBank0ResultOffset::ERROR] = errorByte;
     resultLength = MemoryBank0ResultOffset::ERROR + 1;
+}
+
+// Lightweight variant of funcHandleReadInfo for the scan: only the GTIN (vendor)
+void DaliModule::funcHandleReadGtin(uint8_t *data, uint8_t *resultData, uint8_t &resultLength)
+{
+    constexpr uint8_t gtinLength = MemoryBank0Address::GTIN_END - MemoryBank0Address::GTIN_START + 1;
+    constexpr uint32_t fullMask = (1UL << gtinLength) - 1;
+
+    uint32_t readMask = readMemoryBank0(data[1], MemoryBank0Address::GTIN_START, MemoryBank0Address::GTIN_END, resultData + 1, true);
+
+    resultData[0] = 0x00;
+    resultData[1 + gtinLength] = (readMask == fullMask) ? 0 : InfoErrorBit::GTIN_UNAVAILABLE;
+    resultLength = gtinLength + 2;
 }
 
 void DaliModule::funcHandleScan(uint8_t *data, uint8_t *resultData, uint8_t &resultLength)

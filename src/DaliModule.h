@@ -73,7 +73,7 @@ class DaliModule : public OpenKNX::Module
 #endif
 		bool _currentLockState = false;
 		int16_t getInfo(byte address, uint8_t command, uint8_t additional = 0);
-		int16_t readMemoryLocation(byte address, uint8_t location);
+		uint32_t readMemoryBank0(byte address, uint8_t start, uint8_t end, uint8_t *result, bool stopOnError);
 	
 		DaliAddressing _addressing{daliMaster};
 		uint8_t _initDataIndex = 0;
@@ -115,6 +115,7 @@ class DaliModule : public OpenKNX::Module
 
 		void funcHandleType(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
 		void funcHandleReadInfo(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
+		void funcHandleReadGtin(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
 		void funcHandleScan(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
 		void funcHandleAssign(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
 		void funcHandleEvgWrite(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
