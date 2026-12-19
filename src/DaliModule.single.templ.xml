@@ -197,9 +197,6 @@
               <Parameter Id="%AID%_P-%T%2%CC%140" Name="%C%rgbwBri" ParameterType="%AID%_PT-rgbwBri" Text="Helligkeit bei RGBW" Value="0">
               <Memory CodeSegment="%AID%_RS-04-00000" Offset="7" BitOffset="5" />
               </Parameter>
-              <Parameter Id="%AID%_P-%T%2%CC%141" Name="%C%unlockRestore" ParameterType="%AID%_PT-noyes" Text="Bei Entsperren vorherigen Zustand wiederherstellen" Value="0">
-              <Memory CodeSegment="%AID%_RS-04-00000" Offset="7" BitOffset="6" />
-              </Parameter>
             </Parameters>
             <ParameterRefs>
               <ParameterRef RefId="%AID%_P-%T%2%CC%001" Id="%AID%_P-%T%2%CC%001_R-%T%2%CC%00101" Name="%C%deviceType" />
@@ -332,7 +329,6 @@
               <ParameterRef RefId="%AID%_P-%T%2%CC%130" Id="%AID%_P-%T%2%CC%130_R-%T%2%CC%13001" Name="%C%hcl_auto_day" />
               <ParameterRef RefId="%AID%_P-%T%2%CC%131" Id="%AID%_P-%T%2%CC%131_R-%T%2%CC%13101" Name="%C%scene" />
               <ParameterRef RefId="%AID%_P-%T%2%CC%140" Id="%AID%_P-%T%2%CC%140_R-%T%2%CC%14001" Name="%C%rgbwBri" />
-              <ParameterRef RefId="%AID%_P-%T%2%CC%141" Id="%AID%_P-%T%2%CC%141_R-%T%2%CC%14101" Name="%C%unlockRestore" />
             </ParameterRefs>
             <ComObjectTable>
               <ComObject Id="%AID%_O-%T%2%CC%000" Name="%C%switch" Text="A%C-1% {{0}}" Number="%K0%" FunctionText="Schalten" ObjectSize="1 Bit" ReadFlag="Disabled" WriteFlag="Enabled" CommunicationFlag="Enabled" TransmitFlag="Disabled" UpdateFlag="Disabled" ReadOnInitFlag="Disabled" DatapointType="DPST-1-1" />
@@ -502,6 +498,11 @@
                           <ComObjectRefRef RefId="%AID%_O-%T%2%CC%007_R-%T%2%CC%00704" />
                         </when>
                         <when test="4">
+                          <choose ParamRefId="%AID%_P-%T%2%CC%004_R-%T%2%CC%00401">
+                            <when test="1">
+                              <ParameterSeparator Id="%AID%_PS-nnn" Text="Diese Konfiguration ist nicht zulässig. RGBW kann nicht mit der Betriebsart Treppenlicht verwendet werden." UIHint="Error" />
+                            </when>
+                          </choose>
                           <ParameterRefRef RefId="%AID%_P-%T%2%CC%140_R-%T%2%CC%14001" />
                           <choose ParamRefId="%AID%_P-%T%2%CC%140_R-%T%2%CC%14001">
                             <when test="1">
@@ -546,16 +547,6 @@
                       <choose ParamRefId="%AID%_P-%T%2%CC%060_R-%T%2%CC%06001">
                         <when test="3">
                           <ParameterRefRef RefId="%AID%_P-%T%2%CC%067_R-%T%2%CC%06701" />
-                        </when>
-                      </choose>
-                      <choose ParamRefId="%AID%_P-%T%2%CC%073_R-%T%2%CC%07301">
-                        <when test="4">
-                          <ParameterRefRef RefId="%AID%_P-%T%2%CC%141_R-%T%2%CC%14101" />
-                          <choose ParamRefId="%AID%_P-%T%2%CC%141_R-%T%2%CC%14101">
-                            <when test="1">
-                              <ParameterSeparator Id="%AID%_PS-nnn" Text="RGBW: Befehle während der Sperre werden gespeichert. Beim Entsperren kommt der gespeicherte Zustand (Ein/Aus, Helligkeit, Farbe); &quot;Verhalten bei Entsperren&quot; gilt dann nicht." UIHint="Information" />
-                            </when>
-                          </choose>
                         </when>
                       </choose>
                     </when>

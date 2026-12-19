@@ -132,13 +132,13 @@ void DaliChannel::loop1()
 // 5. A color for a switched-off channel goes out with ACTIVATE (after the window), the lamp stays off. Exception:
 //    brightness from the RGBW value (slider mode), there a color > 0 switches on.
 // 6. Broadcast: level only (module). Broadcast RGBW: own value, the channels keep their state.
-// 7. Lock: level only, no color. For RGBW the lock errors of the original code are corrected ("Anschalten" and
-//    "Ausschalten" swapped, fixed value sent as arc value, groups read the channel parameters, on/off flag not
-//    updated); optionally restore the stored state on unlock.
+// 7. Lock: common lock of all channel types (level only, the driver keeps its color); a pending window is dropped.
+// 8. Staircase: not available with RGBW (ETS shows an error), isRgbw() is false for a staircase channel.
 // ---------------------------------------------------------------------------------------------------------
 bool DaliChannel::isRgbw()
 {
-    return (_isGroup ? ParamDGWG_colorType : ParamDGW_colorType) == PT_colorType_RGBW;
+    // RGBW and staircase are not allowed together (ETS error); a staircase channel runs without the RGBW logic
+    return !_isStaircase && (_isGroup ? ParamDGWG_colorType : ParamDGW_colorType) == PT_colorType_RGBW;
 }
 
 // Level request (Schalten Ein, Dimmen absolut > 0, level from the color value in slider mode). arc > 0.
@@ -263,17 +263,6 @@ uint8_t DaliChannel::rgbwOnValue()
     if (onValue == 0)
         onValue = isNight ? _lastNightValue : _lastDayValue;
     return onValue;
-}
-
-// Sends the stored state as one command: temporary color + DAPC with the stored level (on) or 0 (off). From "off"
-// the color fades in unseen while the lamp goes out. Without a known color only the DAPC goes out.
-void DaliChannel::rgbwSendState()
-{
-    uint8_t level = currentState ? rgbwStoredLevel() : 0;
-    if (!RgbwHelper::isOff(currentColor))
-        sendColor(false);
-    daliMaster.sendArc(_channelIndex, level, _isGroup);
-    logDebugP("RGBW: stored state sent again: %s, level %i", currentState ? "on" : "off", level);
 }
 
 void DaliChannel::loopStaircase()
@@ -531,14 +520,6 @@ void DaliChannel::loopQueryLevel()
                     return;
                 }
 
-                if (currentIsLocked && rgbwRestoreOnUnlock())
-                {
-                    // RGBW locked with "restore on unlock": only the status follows the lamp, the stored state stays
-                    setDimmState(data, false, true);
-                    setSwitchState(data > 0, false);
-                    return;
-                }
-
                 applyLevel(data);
                 if(currentDimmType == DimmType::Brigthness)
                     *currentDimmValue = data;
@@ -723,15 +704,6 @@ void DaliChannel::koHandleSwitch(GroupObject &ko)
     logDebugP("Switching");
     if (currentIsLocked)
     {
-        if (rgbwRestoreOnUnlock())
-        {
-            // RGBW, restore on unlock: store only, it goes out at the unlock
-            currentState = ko.value(DPT_Switch);
-            if (currentState)
-                currentStep = rgbwOnValue();
-            logDebugP("RGBW: locked, stored for the unlock: %s", currentState ? "on" : "off");
-            return;
-        }
         logErrorP("is locked");
         return;
     }
@@ -875,7 +847,7 @@ void DaliChannel::koHandleDimmRel(GroupObject &ko)
         return;
     }
 
-    if (isRgbw() && !_isStaircase)
+    if (isRgbw())
     {
         // a pending window goes out first
         if (_winPending)
@@ -905,7 +877,7 @@ void DaliChannel::koHandleDimmRel(GroupObject &ko)
                 daliMaster.sendCommand(_channelIndex, Dali::Command::RECALL_MIN, _isGroup, true);
                 *currentDimmValue = _min;
                 currentState = true;
-                if (isRgbw() && !_isStaircase)
+                if (isRgbw())
                     setSwitchState(true, false); // RGBW: "on" right away (the original code reports it only at the stop)
                 queryActualLevel();
                 logDebugP("starting with min %i", _min);
@@ -925,16 +897,6 @@ void DaliChannel::koHandleDimmAbs(GroupObject &ko)
     logDebugP("Dimming absolute");
     if (currentIsLocked)
     {
-        if (rgbwRestoreOnUnlock())
-        {
-            // RGBW, restore on unlock: store only, it goes out at the unlock
-            uint8_t arc = DaliHelper::percentToArc(DaliHelper::dpt5ToPercent((uint8_t)ko.value(Dpt(5, 4))));
-            if (arc > 0)
-                currentStep = arc;
-            currentState = arc > 0;
-            logDebugP("RGBW: locked, stored for the unlock: level %i", arc);
-            return;
-        }
         logErrorP("is locked");
         return;
     }
@@ -947,7 +909,7 @@ void DaliChannel::koHandleDimmAbs(GroupObject &ko)
     float value = DaliHelper::dpt5ToPercent(raw);
     uint8_t arc = DaliHelper::percentToArc(value);
     logDebugP("Dimming absolute to %.2f%% (arc %i)", value, arc);
-    if (isRgbw() && !_isStaircase)
+    if (isRgbw())
     {
         if (arc == 0)
             rgbwOff();
@@ -961,7 +923,7 @@ void DaliChannel::koHandleDimmAbs(GroupObject &ko)
 
 bool DaliChannel::rgbwSliderMode()
 {
-    return isRgbw() && !_isStaircase && (_isGroup ? ParamDGWG_rgbwBri : ParamDGW_rgbwBri) == PT_rgbwBri_color;
+    return isRgbw() && (_isGroup ? ParamDGWG_rgbwBri : ParamDGW_rgbwBri) == PT_rgbwBri_color;
 }
 
 // DALI arc value that belongs to the amplitude (largest channel) of the stored color
@@ -1008,16 +970,10 @@ void DaliChannel::koHandleLock(GroupObject &ko)
     if (currentIsLocked && _dimmDirection != DimmDirection::None)
         stopDimming();
 
-    if (isRgbw() && !_isStaircase)
-    {
-        // RGBW: own branch with the lock errors of the original code corrected (see rgbwLockArc and rgbwLock; the
-        // other types are unchanged)
-        if (currentIsLocked)
-            rgbwLock();
-        else
-            rgbwUnlock();
-        return;
-    }
+    // RGBW: a pending collection window must not go out after the lock / unlock command
+    if (isRgbw())
+        rgbwCancel();
+
     uint8_t behave;
     uint8_t percent;
     if (currentIsLocked)
@@ -1059,81 +1015,8 @@ void DaliChannel::koHandleLock(GroupObject &ko)
         break;
     }
     logDebugP("Send arc %i", arc);
-    if (isRgbw())
-        rgbwCancel();
     daliMaster.sendArc(_channelIndex, arc, _isGroup);
     setDimmState(arc);
-}
-
-// RGBW lock: "restore on unlock" (parameter, RGBW only)
-bool DaliChannel::rgbwRestoreOnUnlock()
-{
-    return isRgbw() && !_isStaircase && (_isGroup ? ParamDGWG_unlockRestore : ParamDGW_unlockRestore);
-}
-
-// DALI arc value of a lock / unlock behaviour: "Anschalten" = switch-on value, "Ausschalten" = 0 (swapped in the
-// original code), the fixed value is a percentage (sent as arc value in the original code)
-uint8_t DaliChannel::rgbwLockArc(uint8_t behave, uint8_t percentValue)
-{
-    switch (behave)
-    {
-    case PT_lock_on:
-        return rgbwOnValue(); // switch-on value: HCL before day/night
-    case PT_lock_value:
-        return DaliHelper::percentToArc(percentValue);
-    default: // PT_lock_off
-        return 0;
-    }
-}
-
-// RGBW lock: level only, no color (the lamp keeps the color of the driver). With "restore on unlock" the stored
-// state (on/off, level, color) stays as it is and only the status follows the lamp.
-void DaliChannel::rgbwLock()
-{
-    // groups read the group parameters (the original code reads the channel parameters)
-    uint8_t behave = _isGroup ? ParamDGWG_lockbehave : ParamDGW_lockbehave;
-    uint8_t percent = _isGroup ? ParamDGWG_lockvalue : ParamDGW_lockvalue;
-    logDebugP("RGBW: locking (behaviour %i)", behave);
-    rgbwCancel();
-    _dimmDirection = DimmDirection::None; // a running relative dimming ends with the lock
-    if (behave == PT_lock_no)
-        return;
-    uint8_t arc = rgbwLockArc(behave, percent);
-    daliMaster.sendArc(_channelIndex, arc, _isGroup);
-    if (rgbwRestoreOnUnlock())
-    {
-        setDimmState(arc, false, true);
-        setSwitchState(arc > 0, false);
-    }
-    else
-    {
-        setDimmState(arc, true, true);
-        currentState = arc > 0; // keep the on/off flag in sync with the lamp (missing in the original code)
-    }
-}
-
-// RGBW unlock: with "restore on unlock" the stored state (incl. the commands received while locked) goes out as one
-// command; otherwise the unlock behaviour (level only, no color)
-void DaliChannel::rgbwUnlock()
-{
-    logDebugP("RGBW: unlocking");
-    rgbwCancel();
-    if (rgbwRestoreOnUnlock())
-    {
-        rgbwSendState();
-        setDimmState(currentState ? rgbwStoredLevel() : 0, false, true);
-        setSwitchState(currentState, false);
-        sendRgbwState();
-        return;
-    }
-    uint8_t behave = _isGroup ? ParamDGWG_unlockbehave : ParamDGW_unlockbehave;
-    uint8_t percent = _isGroup ? ParamDGWG_unlockvalue : ParamDGW_unlockvalue;
-    if (behave == PT_lock_no)
-        return;
-    uint8_t arc = rgbwLockArc(behave, percent);
-    daliMaster.sendArc(_channelIndex, arc, _isGroup);
-    setDimmState(arc, true, true);
-    currentState = arc > 0; // keep the on/off flag in sync with the lamp (missing in the original code)
 }
 
 void DaliChannel::koHandleColor(GroupObject &ko)
@@ -1141,11 +1024,6 @@ void DaliChannel::koHandleColor(GroupObject &ko)
     logDebugP("Color absolute");
     if (currentIsLocked)
     {
-        if (rgbwRestoreOnUnlock())
-        {
-            handleColorRGBW(ko, true); // RGBW, restore on unlock: store only, it goes out at the unlock
-            return;
-        }
         logErrorP("is locked");
         return;
     }
@@ -1220,7 +1098,7 @@ void DaliChannel::handleColorRGB(GroupObject &ko)
     sendColor();
 }
 
-void DaliChannel::handleColorRGBW(GroupObject &ko, bool storeOnly)
+void DaliChannel::handleColorRGBW(GroupObject &ko)
 {
     // DPT 251.600 has 6 bytes: R, G, B, W, reserved, validity bits (mR, mG, mB, mW)
     if (ko.valueSize() != RgbwHelper::DataLength)
@@ -1245,12 +1123,6 @@ void DaliChannel::handleColorRGBW(GroupObject &ko, bool storeOnly)
 
     logDebugP("Got RGBW: %i %i %i %i (valid %X)%s", newColor[0], newColor[1], newColor[2], newColor[3], valid, _isGroup && valid != 0x0F ? " group: channels that are not valid are 0" : "");
 
-    if (RgbwHelper::isOff(newColor) && storeOnly)
-    {
-        currentState = false;
-        logDebugP("RGBW: locked, stored for the unlock: off");
-        return;
-    }
     if (RgbwHelper::isOff(newColor))
     {
         // R = G = B = W = 0 -> switch the channel off (status objects report "Off", 0 %).
@@ -1267,17 +1139,6 @@ void DaliChannel::handleColorRGBW(GroupObject &ko, bool storeOnly)
     const bool slider = rgbwSliderMode();
     if (slider)
         RgbwHelper::normalise(currentColor, _mix);
-    if (storeOnly)
-    {
-        if (slider)
-        {
-            uint8_t sliderArc = rgbwArcFromColor();
-            currentStep = sliderArc == 0 ? 1 : sliderArc;
-            currentState = true;
-        }
-        logDebugP("RGBW: locked, stored for the unlock: color %i %i %i %i", currentColor[0], currentColor[1], currentColor[2], currentColor[3]);
-        return;
-    }
     sendRgbwState();
 
     if (slider)
@@ -1387,18 +1248,10 @@ void DaliChannel::setTemperature(uint16_t value)
 void DaliChannel::setBrightness(uint8_t value)
 {
     logDebugP("Set Brightness: %i %%", value);
-    if (isRgbw() && !_isStaircase)
+    if (isRgbw())
     {
         // like Dimmen absolut: collection window, then (temporary color +) DAPC; status and last level follow
         const uint8_t arc = DaliHelper::percentToArc(value);
-        if (currentIsLocked)
-        {
-            // locked: nothing to the lamp; with "restore on unlock" the stored level follows the curve
-            if (rgbwRestoreOnUnlock() && arc > 0)
-                currentStep = arc;
-            logDebugP("RGBW: locked, HCL level %s", rgbwRestoreOnUnlock() ? "stored for the unlock" : "ignored");
-            return;
-        }
         if (arc == 0)
             rgbwOff();
         else
@@ -1705,13 +1558,10 @@ void DaliChannel::setGroupState(uint16_t group, bool state)
         return;
     if (group == AllGroups || _groups & (1 << group))
     {
-        // RGBW locked with "restore on unlock": the stored state stays (it is sent again at the unlock)
-        const bool keep = isRgbw() && !_isStaircase && currentIsLocked && rgbwRestoreOnUnlock();
-        if (!keep)
-            syncCurrentState(state);
+        syncCurrentState(state);
         setSwitchState(state, false);
         // RGBW: a pending collection window is dropped
-        if (isRgbw() && !_isStaircase && !keep)
+        if (isRgbw())
             rgbwCancel();
     }
 }
@@ -1722,17 +1572,9 @@ void DaliChannel::setGroupState(uint16_t group, uint8_t value)
         return;
     if (group == AllGroups || _groups & (1 << group))
     {
-        // RGBW locked with "restore on unlock": only the status follows the lamp, the stored state stays
-        const bool keep = isRgbw() && !_isStaircase && currentIsLocked && rgbwRestoreOnUnlock();
-        if (keep)
-        {
-            setDimmState(value, false, true);
-            setSwitchState(value > 0, false);
-            return;
-        }
         applyLevel(value);
         // RGBW: a pending collection window is dropped
-        if (isRgbw() && !_isStaircase)
+        if (isRgbw())
             rgbwCancel();
     }
 }

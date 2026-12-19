@@ -145,16 +145,8 @@ class DaliChannel : public OpenKNX::Channel
 		void rgbwStartWindow();
 		void rgbwFlush();
 		void loopRgbwWindow();
-		// Sends the stored state as one command: on = temporary color + DAPC (stored level), off = temporary
-		// color + DAPC 0 (the color fades in unseen while the lamp goes out)
-		void rgbwSendState();
 		uint8_t rgbwStoredLevel();
 		uint8_t rgbwOnValue();
-		// Lock of an RGBW channel or group (lock errors of the original code corrected) and "restore on unlock"
-		bool rgbwRestoreOnUnlock();
-		void rgbwLock();
-		void rgbwUnlock();
-		uint8_t rgbwLockArc(uint8_t behave, uint8_t percentValue);
 
 		// RGBW brightness from the color value ("slider" mode, parameter rgbwBri): the largest channel of the RGBW
 		// value is the brightness (255 = 100 %), the ratio of the channels is the color mix. The driver ignores
@@ -211,7 +203,7 @@ class DaliChannel : public OpenKNX::Channel
 		void handleColorRGB(GroupObject &ko);
 		void handleColorTW(GroupObject &ko);
 		void handleColorXYY(GroupObject &ko);
-		void handleColorRGBW(GroupObject &ko, bool storeOnly = false); // storeOnly: locked, restore on unlock
+		void handleColorRGBW(GroupObject &ko);
 		void koHandleColorRel(GroupObject &ko, ColorChannel channel);
 		void koHandleColorAbs(GroupObject &ko, ColorChannel channel);
 		void koHandleHclCurve(GroupObject &ko);

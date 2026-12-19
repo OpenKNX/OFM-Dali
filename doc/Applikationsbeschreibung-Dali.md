@@ -59,18 +59,11 @@ Legt fest, woher die Helligkeit kommt.
 
 **Aus dem RGBW-Wert (größter Kanal = Helligkeit):** Der größte Kanal des RGBW-Werts ist die Helligkeit, eine Farbe größer 0 schaltet ein, eine Farbe aus lauter Nullen schaltet aus. Für Visualisierungen, die nur ein Farbobjekt senden. *Dimmen absolut* bleibt nutzbar, der Status von *Farbe RGBW* folgt dann der Helligkeit.
 
-### **Bei Entsperren vorherigen Zustand wiederherstellen**
-
-Nur bei RGBW und eingeblendetem Sperrobjekt.
-
-**Nein:** Befehle während der Sperre werden verworfen, beim Entsperren gilt *Verhalten bei Entsperren*.
-
-**Ja:** *Schalten*, *Dimmen absolut* und *Farbe RGBW* während der Sperre werden gespeichert. Beim Entsperren geht der gespeicherte Zustand (Ein/Aus, Helligkeit, Farbe) als ein Befehl an den Treiber, *Verhalten bei Entsperren* gilt dann nicht.
-
 ### **Weitere Parameter bei RGBW**
 
 * *Einschaltwert Tag / Nacht*: Helligkeit beim Einschalten, wenn keine HCL-Helligkeit aktiv ist. 0 = letzter Dimmwert.
-* *Verhalten bei Sperre / Entsperren*: Bei RGBW wirkt die Sperre nur auf die Helligkeit, die Farbe bleibt im Treiber. *Anschalten* = Einschaltwert, *Ausschalten* = aus, *Fester Wert* in Prozent; Gruppen verwenden ihre eigenen Sperr-Parameter.
+* *Verhalten bei Sperre / Entsperren*: wie bei den anderen Kanaltypen; bei RGBW wirkt die Sperre nur auf die Helligkeit, die Farbe bleibt im Treiber.
+* *Betriebsart*: Treppenlicht ist mit RGBW nicht zulässig, die ETS zeigt dann einen Fehler.
 * *HCL aktivieren*: Die HCL-Helligkeit wird bei RGBW verwendet, eine aktivierte Farbtemperatur wird übersprungen.
 * *Farbe übertragen per*: ohne Bedeutung bei RGBW.
 
@@ -92,15 +85,14 @@ Nur bei RGBW und eingeblendetem Sperrobjekt.
 * **Farbe und Helligkeit innerhalb von 80 ms:** ein Befehl, ein Fade. Das Gateway wartet nach dem ersten Telegramm diese Zeit (Sammelfenster, einstellbar mit `aawin`) auf das zweite. Zwei Befehle mit größerem Abstand können sich gegenseitig den Fade abbrechen, weil der Treiber nur einen Fade gleichzeitig ausführt.
 * **Dimmen relativ:** wie bei den anderen Kanaltypen, die Farbe bleibt unverändert.
 * **Broadcast Schalten / Dimmen:** nur Helligkeit an alle Treiber, jede RGBW-Leuchte in der Farbe aus ihrem Treiber.
-* **HCL:** Beim Einschalten und, wenn *HCL anwenden* = „Auch wenn eingeschaltet ist“, bei brennender Lampe kommt die HCL-Helligkeit zusammen mit der Farbe. Während einer Sperre sendet die HCL nichts an die Lampe.
+* **HCL:** Beim Einschalten und, wenn *HCL anwenden* = „Auch wenn eingeschaltet ist“, bei brennender Lampe kommt die HCL-Helligkeit zusammen mit der Farbe.
 * **Szenen:** unverändert, der Treiber fährt seine gespeicherten Werte an. Die Statusobjekte werden danach nicht nachgeführt.
-* **Treppenhauslicht:** ohne RGBW-Behandlung, nur die Helligkeit; die Farbe kommt aus dem Treiber.
 * **Nach einem Neustart des Gateways** ist die Farbe bis zum ersten Farbtelegramm unbekannt, beim Einschalten geht bis dahin nur die Helligkeit.
 
 ## **Welche Helligkeit gilt?**
 
-1. Die zuletzt zugeschickte Helligkeit (*Dimmen absolut*, *Dimmen relativ*, nach einem Neustart die aus dem Treiber gelesene, im HCL-Automatikmodus die HCL-Nachführung). Sie gilt für das Entsperren mit „wiederherstellen“ und für *Dimmen absolut* während der Sperre.
-2. Die HCL-Helligkeit, wenn HCL aktiv ist und im Automatikmodus steht: beim Einschalten, bei *Anschalten* durch die Sperre und wenn keine letzte Helligkeit bekannt ist.
+1. Die zuletzt zugeschickte Helligkeit (*Dimmen absolut*, *Dimmen relativ*, nach einem Neustart die aus dem Treiber gelesene, im HCL-Automatikmodus die HCL-Nachführung).
+2. Die HCL-Helligkeit, wenn HCL aktiv ist und im Automatikmodus steht: beim Einschalten und wenn keine letzte Helligkeit bekannt ist.
 3. Der *Einschaltwert Tag / Nacht*; steht er auf 0, die letzte Helligkeit.
 
 *Min* und *Max* gelten als Grenzen für alle Werte.
