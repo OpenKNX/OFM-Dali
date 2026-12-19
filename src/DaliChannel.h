@@ -42,6 +42,10 @@ class DaliChannel : public OpenKNX::Channel
 		void setOnValue(uint8_t value);
 		void setGroups(uint16_t groupBits, DaliChannel* groups);
 		void setMembers(DaliChannel* channels);
+		// color type for the group color tracking (NoColorType: no color device / no color group)
+		static const uint8_t NoColorType = 255;
+		uint8_t groupColorType();
+		void setGroupColor(uint16_t group, uint8_t colorType, DaliChannel &source);
 		void setDimmRef(uint8_t ref);
 		void setGroupState(uint16_t group, bool state);
 		void setGroupState(uint16_t group, uint8_t value);
@@ -175,6 +179,8 @@ class DaliChannel : public OpenKNX::Channel
 		void loopStaircase();
 		void loopQueryLevel();
 		uint16_t calcKoNumber(int asap);
+		void sendColorToMembers();
+		void copyKoState(DaliChannel &source, uint16_t koNr);
 		void setSwitchState(bool value, bool isSwitchCommand = true);
 		void setDimmState(uint8_t value, bool isDimmCommand = true, bool isLastCommand = false);
 		void applyLevel(uint8_t arc);
@@ -203,7 +209,7 @@ class DaliChannel : public OpenKNX::Channel
 		void handleColorRGB(GroupObject &ko);
 		void handleColorTW(GroupObject &ko);
 		void handleColorXYY(GroupObject &ko);
-		void handleColorRGBW(GroupObject &ko);
+		bool handleColorRGBW(GroupObject &ko);
 		void koHandleColorRel(GroupObject &ko, ColorChannel channel);
 		void koHandleColorAbs(GroupObject &ko, ColorChannel channel);
 		void koHandleHclCurve(GroupObject &ko);

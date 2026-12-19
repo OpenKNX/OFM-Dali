@@ -82,6 +82,7 @@ Legt fest, woher die Helligkeit kommt.
 * **Farbe an einen ausgeschalteten Kanal:** Die Farbe wird im Treiber gesetzt, die Lampe bleibt aus. Beim nächsten Einschalten kommt sie in dieser Farbe.
 * **Farbe allein bei brennender Lampe:** Einzeladresse: nur die Farbe, die Helligkeit bleibt. Gruppe: Farbe mit der gespeicherten Gruppenhelligkeit, damit alle Treiber der Gruppe denselben Zustand haben.
 * **Helligkeit allein bei brennender Lampe:** Einzeladresse: nur die Helligkeit, die Farbe bleibt. Gruppe: Helligkeit mit der gespeicherten Gruppenfarbe.
+* **Farbe an eine Gruppe:** Die Einzel-EVGs der Gruppe mit demselben Farbtyp übernehmen die Farbe (gespeicherte Farbe und *Farbe RGBW Status*), wie beim Pegel. EVGs mit anderem Farbtyp werden nicht nachgeführt; das Gateway meldet sie beim Start im Log. Das gilt für alle Farbtypen.
 * **Farbe und Helligkeit innerhalb von 80 ms:** ein Befehl, ein Fade. Das Gateway wartet nach dem ersten Telegramm diese Zeit (Sammelfenster, einstellbar mit `aawin`) auf das zweite. Zwei Befehle mit größerem Abstand können sich gegenseitig den Fade abbrechen, weil der Treiber nur einen Fade gleichzeitig ausführt.
 * **Dimmen relativ:** wie bei den anderen Kanaltypen, die Farbe bleibt unverändert.
 * **Broadcast Schalten / Dimmen:** nur Helligkeit an alle Treiber, jede RGBW-Leuchte in der Farbe aus ihrem Treiber.

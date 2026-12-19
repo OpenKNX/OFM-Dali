@@ -696,6 +696,7 @@ void DaliChannel::koHandleColorAbs(GroupObject &ko, ColorChannel channel)
     currentColor[(uint8_t)channel] = ko.value(Dpt(5, 4));
     updateCurrentDimmValue();
     sendColor();
+    sendColorToMembers();
     logDebugP("AutoSwitchConfig2 %i %i", ParamDGW_hcl_manu_col, _hclIsAutoMode);
 }
 
@@ -1054,9 +1055,12 @@ void DaliChannel::koHandleColor(GroupObject &ko)
             break;
 
         case PT_colorType_RGBW:
-            handleColorRGBW(ko); // switching and status objects are handled there
+            // switching and status objects are handled there; the members follow only a color (not "all 0 = off")
+            if (handleColorRGBW(ko))
+                sendColorToMembers();
             return;
     }
+    sendColorToMembers();
 
     if(!currentState)
         setDimmState(_onDay, true, true); // TODO get real
@@ -1098,13 +1102,14 @@ void DaliChannel::handleColorRGB(GroupObject &ko)
     sendColor();
 }
 
-void DaliChannel::handleColorRGBW(GroupObject &ko)
+// returns true when a color was taken (false: wrong size, no valid channel, all 0 = off)
+bool DaliChannel::handleColorRGBW(GroupObject &ko)
 {
     // DPT 251.600 has 6 bytes: R, G, B, W, reserved, validity bits (mR, mG, mB, mW)
     if (ko.valueSize() != RgbwHelper::DataLength)
     {
         logErrorP("RGBW: unexpected object size %i", (int)ko.valueSize());
-        return;
+        return false;
     }
 
     // Decode into a copy first: all channels 0 means "off" and must not overwrite the stored color.
@@ -1118,7 +1123,7 @@ void DaliChannel::handleColorRGBW(GroupObject &ko)
     if (valid == 0)
     {
         logDebugP("RGBW: no valid channel in telegram, ignored");
-        return;
+        return false;
     }
 
     logDebugP("Got RGBW: %i %i %i %i (valid %X)%s", newColor[0], newColor[1], newColor[2], newColor[3], valid, _isGroup && valid != 0x0F ? " group: channels that are not valid are 0" : "");
@@ -1132,7 +1137,7 @@ void DaliChannel::handleColorRGBW(GroupObject &ko)
         rgbwOff();
         setDimmState(0, true, true);
         currentState = false;
-        return;
+        return false;
     }
 
     memcpy(currentColor, newColor, sizeof(currentColor));
@@ -1161,6 +1166,7 @@ void DaliChannel::handleColorRGBW(GroupObject &ko)
         // temporary color + DAPC with the group level (rgbwFlush)
         rgbwRequestColor();
     }
+    return true;
 }
 
 void DaliChannel::sendRgbwState()
@@ -1243,6 +1249,7 @@ void DaliChannel::setTemperature(uint16_t value)
     daliMaster.sendExtendedCommand(_channelIndex, 0x08, Dali::ExtendedCommandDT8::SET_TEMP_COLOUR_TEMPERATURE, _isGroup);
     daliMaster.sendExtendedCommand(_channelIndex, 0x08, Dali::ExtendedCommandDT8::ACTIVATE, _isGroup);
     sendKoStateOnChange(DGW_Kocolor_rgb_state, value, Dpt(7, 600));
+    sendColorToMembers();
 }
 
 void DaliChannel::setBrightness(uint8_t value)
@@ -1488,7 +1495,7 @@ void DaliChannel::updateCurrentDimmValue()
             if ((_isGroup ? ParamDGWG_colorType : ParamDGW_colorType) == PT_colorType_RGBW)
             {
                 sendRgbwState();
-                break;
+                break; // the members follow below
             }
 
             uint32_t value = currentColor[2];
@@ -1512,6 +1519,8 @@ void DaliChannel::updateCurrentDimmValue()
             break;
         }
     }
+    if (currentDimmType == DimmType::Color)
+        sendColorToMembers();
 }
 
 void DaliChannel::setOnValue(uint8_t value)
@@ -1532,6 +1541,10 @@ void DaliChannel::setGroups(uint16_t groupBits, DaliChannel* groups)
             if((groupBits >> i) & 1)
             {
                 groups[i].setDimmRef(_channelIndex);
+                // the color of a group is only tracked for members with the same color type
+                uint8_t groupType = groups[i].groupColorType();
+                if (groupType != NoColorType && groupType != groupColorType())
+                    logWarningP("Group %i: color type of this EVG differs from the group, the group color is not tracked here", i);
             }
         }
     }
@@ -1550,6 +1563,66 @@ void DaliChannel::setMembers(DaliChannel* channels)
 {
     if (_isGroup)
         _members = channels;
+}
+
+// Color type for the group color tracking: NoColorType for a channel that is not a color device (DT8) or a group
+// that is not a color group
+uint8_t DaliChannel::groupColorType()
+{
+    if (!_isConfigured)
+        return NoColorType;
+    if (_isGroup)
+        return ParamDGWG_deviceType == PT_groupType_color ? ParamDGWG_colorType : NoColorType;
+    return ParamDGW_deviceType == PT_deviceType_DT8 ? ParamDGW_colorType : NoColorType;
+}
+
+// Group: a color command also changes the color of all members with the same color type (like the level, see
+// setDimmState). Nothing goes to the DALI bus, only the stored color and the color status of the members follow.
+void DaliChannel::sendColorToMembers()
+{
+    if (!_isGroup || _members == nullptr)
+        return;
+    uint8_t type = groupColorType();
+    if (type == NoColorType)
+        return;
+    for (int i = 0; i < ChannelCount; i++)
+        _members[i].setGroupColor(_channelIndex, type, *this);
+}
+
+void DaliChannel::setGroupColor(uint16_t group, uint8_t colorType, DaliChannel &source)
+{
+    if (_isGroup || !(_groups & (1 << group)) || groupColorType() != colorType)
+        return;
+    memcpy(currentColor, source.currentColor, sizeof(currentColor));
+    if (colorType == PT_colorType_RGBW)
+    {
+        if (rgbwSliderMode())
+            RgbwHelper::normalise(currentColor, _mix);
+        rgbwCancel();
+        sendRgbwState();
+        return;
+    }
+    copyKoState(source, DGW_Kocolor_rgb_state);
+    if (colorType == PT_colorType_RGB || colorType == PT_colorType_HSV)
+    {
+        copyKoState(source, DGW_Kocolor_red_state);
+        copyKoState(source, DGW_Kocolor_green_state);
+        copyKoState(source, DGW_Kocolor_blue_state);
+    }
+}
+
+// copies the value of a status object of the group (same color type, same object size) and sends it on change
+void DaliChannel::copyKoState(DaliChannel &source, uint16_t koNr)
+{
+    GroupObject &src = knx.getGroupObject(source.calcKoNumber(koNr));
+    GroupObject &dst = knx.getGroupObject(calcKoNumber(koNr));
+    if (src.valueSize() != dst.valueSize())
+        return;
+    if (memcmp(dst.valueRef(), src.valueRef(), dst.valueSize()) != 0)
+    {
+        memcpy(dst.valueRef(), src.valueRef(), dst.valueSize());
+        dst.objectWritten();
+    }
 }
 
 void DaliChannel::setGroupState(uint16_t group, bool state)

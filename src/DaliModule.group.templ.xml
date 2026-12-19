@@ -255,7 +255,7 @@
                         </when>
                       </choose>
                       <ParameterSeparator Id="%AID%_PS-nnn" Text="Farbe" UIHint="Headline" Icon="palette-custom" />
-                      <ParameterRefRef RefId="%AID%_P-%T%3%CC%019_R-%T%3%CC%01901" />
+                      <ParameterRefRef RefId="%AID%_P-%T%3%CC%019_R-%T%3%CC%01901" HelpContext="DGW-Gruppe-Farbtyp" />
                       <choose ParamRefId="%AID%_P-%T%3%CC%019_R-%T%3%CC%01901">
                         <when test="=0">
                           <ParameterRefRef RefId="%AID%_P-%T%3%CC%020_R-%T%3%CC%02001" />
