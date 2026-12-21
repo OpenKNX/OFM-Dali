@@ -73,7 +73,7 @@
               <Parameter Id="%AID%_P-%T%3%CC%030" Name="%C%hclStart" ParameterType="%AID%_PT-hclStart" Text="HCL anwenden" Value="0">
                 <Memory CodeSegment="%AID%_RS-04-00000" Offset="5" BitOffset="7" />
               </Parameter>
-              <Parameter Id="%AID%_P-%T%3%CC%029" Name="%C%dimmLock" ParameterType="%AID%_PT-dimmLock" Text="Einschalten bei rlativ" Value="0">
+              <Parameter Id="%AID%_P-%T%3%CC%029" Name="%C%dimmLock" ParameterType="%AID%_PT-dimmLock" Text="Einschalten bei relativ" Value="0">
                 <Memory CodeSegment="%AID%_RS-04-00000" Offset="14" BitOffset="4" />
               </Parameter>
               <Parameter Id="%AID%_P-%T%3%CC%031" Name="%C%hcl_manu_bri" ParameterType="%AID%_PT-checkbox" Text="Helligkeit geändert wird" Value="0">
