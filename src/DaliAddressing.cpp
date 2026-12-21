@@ -227,7 +227,7 @@ bool DaliAddressing::searchByteChanged(uint8_t shift) const
 void DaliAddressing::stepAddressingSearchHigh()
 {
     if (searchByteChanged(16))
-        _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRH, (_adrSearch >> 16) & 0xFF, true);
+        _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRH, (_adrSearch >> 16) & 0xFF);
     _adrState = AddressingState::SEARCHMID;
 }
 
