@@ -695,6 +695,15 @@ void DaliChannel::koHandleColorAbs(GroupObject &ko, ColorChannel channel)
     logDebugP("AutoSwitchConfig %i %i", ParamDGW_hcl_manu_col, _hclIsAutoMode);
 
     currentColor[(uint8_t)channel] = ko.value(Dpt(5, 4));
+
+    // status objects as with "RGB Farbe" (handleColorRGB / handleColorHSV): combined value and single channels,
+    // so the members of a group can follow them (sendColorToMembers)
+    uint32_t value = ((uint32_t)currentColor[0] << 16) | ((uint32_t)currentColor[1] << 8) | currentColor[2];
+    sendKoStateOnChange(DGW_Kocolor_rgb_state, value, Dpt(232, 600));
+    sendKoStateOnChange(DGW_Kocolor_red_state, currentColor[0], Dpt(5, 4));
+    sendKoStateOnChange(DGW_Kocolor_green_state, currentColor[1], Dpt(5, 4));
+    sendKoStateOnChange(DGW_Kocolor_blue_state, currentColor[2], Dpt(5, 4));
+
     updateCurrentDimmValue();
     sendColor();
     sendColorToMembers();
