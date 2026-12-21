@@ -298,6 +298,10 @@ void DaliAddressing::stepAddressingCheckFound()
         _adrSearch += (InitialSearchStep >> _adrIterations);
         _adrState = AddressingState::SEARCHHIGH;
     }
+
+    // final compare with full address, in case a single search address frame was lost
+    if (_adrIterations + 1 >= SearchBitCount)
+        _adrSearchSentValid = false;
     _adrIterations++;
 }
 
