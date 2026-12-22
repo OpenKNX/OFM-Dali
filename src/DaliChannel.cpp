@@ -138,6 +138,7 @@ void DaliChannel::loop1()
 // 9. Known limitation: relative dimming right after a color change can abort the color fade. The driver stops a
 //    running fade at the first UP/DOWN and does not catch up; the color status already shows the new color. The next
 //    color or switch-on command sets the color again.
+// 10. A group sends its color with every level command (see 3), so its members follow the group color there as well.
 // ---------------------------------------------------------------------------------------------------------
 bool DaliChannel::isRgbw()
 {
@@ -152,6 +153,8 @@ void DaliChannel::rgbwRequestLevel(uint8_t arc)
     if (!currentState)
         _winFromOff = true;
     _winLevel = arc;
+    if (_isGroup && !RgbwHelper::isOff(currentColor))
+        sendColorToMembers(); // the group color goes out with this level (concept point 10)
     rgbwStartWindow();
 }
 
@@ -635,7 +638,13 @@ void DaliChannel::koHandleScene(GroupObject &ko)
 
     // the driver executes the scene on its own: a pending RGBW window and the level target are dropped
     if (isRgbw())
+    {
         rgbwCancel();
+        if (_isGroup && _members != nullptr)
+            for (int i = 0; i < ChannelCount; i++)
+                if ((_members[i]._groups & (1 << _channelIndex)) && _members[i].isRgbw())
+                    _members[i].rgbwCancel();
+    }
     daliMaster.sendCommand(_channelIndex, Dali::Command::GO_TO_SCENE | number, _isGroup);
 }
 
@@ -1184,6 +1193,7 @@ bool DaliChannel::handleColorRGBW(GroupObject &ko)
         rgbwRequestLevel(sliderArc);
         setDimmState(sliderArc, true, true);
         currentState = true;
+        return false; // the members already follow, see rgbwRequestLevel
     }
     else
     {
