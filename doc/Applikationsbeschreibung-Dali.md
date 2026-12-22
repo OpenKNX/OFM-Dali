@@ -62,7 +62,7 @@ Legt fest, woher die Helligkeit kommt.
 ### **Weitere Parameter bei RGBW**
 
 * *Einschaltwert Tag / Nacht*: Helligkeit beim Einschalten, wenn keine HCL-Helligkeit aktiv ist. 0 = letzter Dimmwert.
-* *Verhalten bei Sperre / Entsperren*: wie bei den anderen Kanaltypen; bei RGBW wirkt die Sperre nur auf die Helligkeit, die Farbe bleibt im Treiber.
+* *Verhalten bei Sperre / Entsperren*: wie bei den anderen Kanaltypen; bei RGBW wirkt die Sperre nur auf die Helligkeit, die Farbe bleibt im Treiber. Eine Farbe, die kurz vor dem Sperrbefehl eintrifft (noch im Sammelfenster), wird wie bei anderen Kanaltypen noch ausgeführt; mit einem Sperrwert zusammen in einem Fade.
 * *Betriebsart*: Treppenlicht ist mit RGBW nicht zulässig, die ETS zeigt dann einen Fehler.
 * *HCL aktivieren*: Die HCL-Helligkeit wird bei RGBW verwendet, eine aktivierte Farbtemperatur wird übersprungen.
 * *Farbe übertragen per*: ohne Bedeutung bei RGBW.
