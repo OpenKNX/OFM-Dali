@@ -135,6 +135,9 @@ void DaliChannel::loop1()
 // 7. Lock: common lock of all channel types (level only, the driver keeps its color); a pending window is executed
 //    first, like a command that reached a DT6 channel before the lock (with a lock level: one fade with it).
 // 8. Staircase: not available with RGBW (ETS shows an error), isRgbw() is false for a staircase channel.
+// 9. Known limitation: relative dimming right after a color change can abort the color fade. The driver stops a
+//    running fade at the first UP/DOWN and does not catch up; the color status already shows the new color. The next
+//    color or switch-on command sets the color again.
 // ---------------------------------------------------------------------------------------------------------
 bool DaliChannel::isRgbw()
 {
