@@ -413,6 +413,7 @@ void DaliChannel::stopDimming()
     else
     {
         updateCurrentDimmValue();
+        sendColorToMembers(); // only at the end of dimming, like the level
     }
 }
 
@@ -675,6 +676,8 @@ void DaliChannel::koHandleColorRel(GroupObject &ko, ColorChannel channel)
         _dimmDirection = DimmDirection::None;
         _dimmLast = 0;
         updateCurrentDimmValue();
+        if (currentDimmType == DimmType::Color)
+            sendColorToMembers();
         return;
     }
 
@@ -1095,7 +1098,8 @@ void DaliChannel::koHandleColor(GroupObject &ko)
                 sendColorToMembers();
             return;
     }
-    sendColorToMembers();
+    if (colorType != PT_colorType_TW) // TW: already done in setTemperature (also used by HCL)
+        sendColorToMembers();
 
     if(!currentState)
         setDimmState(_onDay, true, true); // TODO get real
@@ -1531,7 +1535,7 @@ void DaliChannel::updateCurrentDimmValue()
             if ((_isGroup ? ParamDGWG_colorType : ParamDGW_colorType) == PT_colorType_RGBW)
             {
                 sendRgbwState();
-                break; // the members follow below
+                break;
             }
 
             uint32_t value = currentColor[2];
@@ -1555,8 +1559,6 @@ void DaliChannel::updateCurrentDimmValue()
             break;
         }
     }
-    if (currentDimmType == DimmType::Color)
-        sendColorToMembers();
 }
 
 void DaliChannel::setOnValue(uint8_t value)
