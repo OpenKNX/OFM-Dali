@@ -467,7 +467,7 @@ void DaliChannel::loopError()
 
 void DaliChannel::loopQueryLevel()
 {
-    if(_queryInterval > 0 && _queryId == 0 && (millis() - _lastValueQuery) > (_queryInterval*1000))
+    if(_queryInterval > 0 && _queryId == 0 && !_dimmFinalQuery && (millis() - _lastValueQuery) > (_queryInterval*1000))
     {
         logDebugP("Query actual level");
         _lastValueQuery = millis();
@@ -1462,8 +1462,21 @@ void DaliChannel::setSwitchState(bool value, bool isSwitchCommand)
         ko.objectWritten();
 }
 
+// A new level command makes the level query after relative dimming obsolete: the driver would answer with a level
+// from the middle of the new fade (e.g. "on, 15 %" for a lamp that was just switched off).
+void DaliChannel::dropLevelQuery()
+{
+    if (_dimmDirection != DimmDirection::None)
+        return; // still dimming, the level comes from the queries
+    _dimmFinalQuery = false;
+    if (_queryId != 0)
+        _discardQuery = true; // already on its way, ignore the answer
+}
+
 void DaliChannel::setDimmState(uint8_t value, bool isDimmCommand, bool isLastCommand)
 {
+    dropLevelQuery();
+
     if (_dimmDirection == DimmDirection::None && value > 0)
     {
         if (isNight)
@@ -1669,6 +1682,7 @@ void DaliChannel::setGroupState(uint16_t group, bool state)
         return;
     if (group == AllGroups || _groups & (1 << group))
     {
+        dropLevelQuery();
         syncCurrentState(state);
         setSwitchState(state, false);
         // RGBW: a pending collection window is dropped
