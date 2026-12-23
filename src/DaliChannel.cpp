@@ -704,10 +704,10 @@ void DaliChannel::koHandleColorAbs(GroupObject &ko, ColorChannel channel)
         return;
     }
 
-    if(_isGroup ? ParamDGW_hcl_manu_col : ParamDGW_hcl_manu_col)
+    if(_isGroup ? ParamDGWG_hcl_manu_col : ParamDGW_hcl_manu_col)
         _hclIsAutoMode = false;
         
-    logDebugP("AutoSwitchConfig %i %i", ParamDGW_hcl_manu_col, _hclIsAutoMode);
+    logDebugP("AutoSwitchConfig %i %i", _isGroup ? ParamDGWG_hcl_manu_col : ParamDGW_hcl_manu_col, _hclIsAutoMode);
 
     currentColor[(uint8_t)channel] = ko.value(Dpt(5, 4));
 
