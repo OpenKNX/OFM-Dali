@@ -213,25 +213,37 @@ void DaliAddressing::stepAddressingStartSearch()
 {
     _adrIterations = 0;
     _adrSearch = MaxSearchAddress;
+    _adrSearchSentValid = false;
     // STARTSEARCH always continues into SEARCHHIGH within the same tick.
     stepAddressingSearchHigh();
 }
 
+// Gear keeps each search address byte until it is set again, so only changed bytes are sent
+bool DaliAddressing::searchByteChanged(uint8_t shift) const
+{
+    return !_adrSearchSentValid || ((_adrSearchSent >> shift) & 0xFF) != ((_adrSearch >> shift) & 0xFF);
+}
+
 void DaliAddressing::stepAddressingSearchHigh()
 {
-    _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRH, (_adrSearch >> 16) & 0xFF, true);
+    if (searchByteChanged(16))
+        _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRH, (_adrSearch >> 16) & 0xFF);
     _adrState = AddressingState::SEARCHMID;
 }
 
 void DaliAddressing::stepAddressingSearchMid()
 {
-    _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRM, (_adrSearch >> 8) & 0xFF);
+    if (searchByteChanged(8))
+        _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRM, (_adrSearch >> 8) & 0xFF);
     _adrState = AddressingState::SEARCHLOW;
 }
 
 void DaliAddressing::stepAddressingSearchLow()
 {
-    _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRL, (_adrSearch) & 0xFF);
+    if (searchByteChanged(0))
+        _daliMaster.sendSpecialCommand(Dali::SpecialCommand::SEARCHADDRL, (_adrSearch) & 0xFF);
+    _adrSearchSent = _adrSearch;
+    _adrSearchSentValid = true;
     _adrState = AddressingState::COMPARE;
 }
 
@@ -286,6 +298,10 @@ void DaliAddressing::stepAddressingCheckFound()
         _adrSearch += (InitialSearchStep >> _adrIterations);
         _adrState = AddressingState::SEARCHHIGH;
     }
+
+    // final compare with full address, in case a single search address frame was lost
+    if (_adrIterations + 1 >= SearchBitCount)
+        _adrSearchSentValid = false;
     _adrIterations++;
 }
 
