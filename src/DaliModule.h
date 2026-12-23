@@ -69,6 +69,10 @@ class DaliModule : public OpenKNX::Module
 		uint8_t _currentIdentifyDevice = 0;
 #endif
 		bool _currentLockState = false;
+		void broadcastOff();
+		void broadcastOn();
+		void rgbwCancelAll();
+		void koHandleBroadcastRgbw(GroupObject &ko);
 		int16_t getInfo(byte address, uint8_t command, uint8_t additional = 0);
 		uint32_t readMemoryBank0(byte address, uint8_t start, uint8_t end, uint8_t *result, bool stopOnError);
 	
@@ -130,6 +134,10 @@ class DaliModule : public OpenKNX::Module
 		void cmdHandleStepUp(bool hasArg, std::string arg);
 		void cmdHandleStepDown(bool hasArg, std::string arg);
 		void cmdHandleGetLvl(bool hasArg, std::string arg);
+		void cmdHandleGetCol(bool hasArg, std::string arg);
+		void cmdHandleAaStat();
+		void cmdHandleAaOn(bool hasArg, std::string arg);
+		int16_t rgbwQueryGearFeatures(uint8_t addr);
 
 		void stateHandleAssign(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
 		void stateHandleScanAndAddress(uint8_t *data, uint8_t *resultData, uint8_t &resultLength);
