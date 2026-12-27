@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include "OpenKNX.h"
 #include "Dali/Master.h"
+#include "Dali/DataLinkLayer/Hardware.h"
 #include "Dali/Commands.h"
 #include "DaliChannel.h"
 #include "DaliAddressing.h"
@@ -55,7 +56,9 @@ class DaliModule : public OpenKNX::Module
 		bool processFunctionProperty(uint8_t objectIndex, uint8_t propertyId, uint8_t length, uint8_t *data, uint8_t *resultData, uint8_t &resultLength) override;
 		bool processFunctionPropertyState(uint8_t objectIndex, uint8_t propertyId, uint8_t length, uint8_t *data, uint8_t *resultData, uint8_t &resultLength) override;
 
-		Dali::Master daliMaster;
+		// Must be declared before daliMaster, which holds a reference to it.
+		Dali::DataLinkLayer::Hardware daliDll;
+		Dali::Master daliMaster{daliDll};
 		
 	private:
 		void loopBusState();

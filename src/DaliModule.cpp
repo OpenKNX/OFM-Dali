@@ -117,7 +117,8 @@ void DaliModule::handleFunc(uint8_t setting)
 
 void DaliModule::setup1(bool conf) {
     pinMode(REG1_APP_PIN7, INPUT);
-    daliMaster.init(REG1_APP_PIN6, REG1_APP_PIN7);
+    daliDll.init(REG1_APP_PIN6, REG1_APP_PIN7);
+    daliMaster.init();
 }
 
 #ifdef DALI_NO_TIMER
@@ -168,6 +169,8 @@ void DaliModule::loop(bool configured)
 
 void DaliModule::loop1(bool configured)
 {
+    // Only here: the data link layer must be processed by a single task
+    daliDll.process();
     daliMaster.process();
 }
 
