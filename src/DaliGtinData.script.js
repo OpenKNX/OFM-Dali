@@ -16,7 +16,8 @@ var VENDOR_BY_GTIN_PREFIX = [
     { prefix: "4052899", name: "OSRAM / LEDVANCE" },
     { prefix: "8711500", name: "Signify / Philips Lighting" },
     { prefix: "8718696", name: "Signify / Philips Lighting" },
-    { prefix: "6418677", name: "Helvar Oy Ab" }
+    { prefix: "6418677", name: "Helvar Oy Ab" },
+    { prefix: "268657673", name: "OpenDali" }
 ];
 
 // Fallback: GS1 country prefix ranges (first 3 digits of the GTIN body), not exhaustive.
