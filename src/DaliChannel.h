@@ -176,6 +176,7 @@ class DaliChannel : public OpenKNX::Channel
 		void stepDimmColor();
 		void handleDimmLevel(uint8_t level);
 		void stopDimming();
+		void dropLevelQuery();
 		void loopStaircase();
 		void loopQueryLevel();
 		uint16_t calcKoNumber(int asap);
